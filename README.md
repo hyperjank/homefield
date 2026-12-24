@@ -1,0 +1,101 @@
+# HOMEFIELD — a thousand cuts
+
+A rural **CRPG/JRPG in the PS1 manner**: October 1997, Beulah Creek county. The Column came up
+Route 9 at sundown and called the harvest a police action. Earl Wexley, Deputy Mabel Ortiz and
+Rev. Josiah disagree.
+
+Written in C++17 against [ShapoGFX](https://github.com/shapoco/shapo-gfx) (software 2D+3D
+rasteriser, 480x320). Playable in a browser (click the Pages link on the right) or as a native
+preview / X11 window.
+
+[![trailer](media/homefield_title.png)](media/homefield_jrpg_trailer.mp4)
+
+**Trailer (30 s, with sound):** [media/homefield_jrpg_trailer.mp4](media/homefield_jrpg_trailer.mp4)
+
+| | |
+|---|---|
+| ![title](media/homefield_title.png) | ![battle](media/homefield_battle.png) |
+| ![shop](media/homefield_shop.png) | ![ending](media/homefield_ending.png) |
+
+## What it is
+
+A scripted three-chapter campaign across the county — not a roguelike run.
+
+- **Dialogue & chapters** with a typewriter text box, speaker plate and chapter cards
+  (22 stages in `app/data.cpp`).
+- **Party battles**: party-then-enemies rounds on a 3D diorama field. Right-hand command window:
+  **ATTACK / SKILL / ITEM / GUARD / THOUSAND CUTS**. Targeting cycles enemy groups or allies.
+- **Weapons** are generated farm tools (stance x attachment x brand x rarity), Borderlands-style:
+  *CLEAVE* hits a group, *THRUST* pierces, *SPIN* sweeps random foes, *LUNGE* is one heavy blow;
+  attachments proc VOLLEY/CHAIN/SCATTER/THUNDER effects.
+- **Skills** cost SP: Earl — *Thousand Cuts*, *Fork Hurl*; Mabel — *Cover Fire*, *Flashbang*;
+  Josiah — *Laying On of Hands*, *Hymn of Ruin*.
+- **THOUSAND CUTS overdrive**: a shared gauge filled by dealing and taking damage; when full,
+  a letterboxed cinematic sweep hits every enemy.
+- **Keepsake relics** stack passively (lifesteal, thorns, first-strike, crit, gold, SP regen...).
+- **The peddler's wagon** between chapters: REST / SHOP / EQUIP / TRAVEL, also the save
+  checkpoint. GAME OVER returns to the last checkpoint. An ending screen counts the party.
+- **Party grows**: Earl alone; Mabel joins at the crossroads; Josiah at the feed mill.
+  Levels, EXP, gold, rations and tonics.
+- **Bosses**: Sergeant Hodge (fairground), the mill foreman, and the Assessor at the county fair.
+
+Party: Earl Wexley (farmer, pitchfork), Deputy Mabel Ortiz (revolver), Rev. Josiah Crane (shotgun)
+against the Column: sappers, marksmen, troopers, shield-bearers, captains.
+
+## Look
+
+PS1 dusk: dithered procedural sky and far fields, painted windmill-and-barn backdrop, textured
+dioramas (barn, silo, grain elevator, railcar, tractor, fuel pump, hay bales, ferris wheel, tents),
+tapered jointed low-poly figures built from frustums and cones (no blocks, no cel shading), JRPG
+blue windows, contact shadows. Everything is procedural: no image assets.
+
+## Controls
+
+| | |
+|---|---|
+| Arrows / WASD | move cursor, cycle targets |
+| Space / Z | confirm |
+| X / S / Backspace | cancel, back |
+
+Title: Space to begin. On the web page the same keys (plus the on-page hints) work.
+
+## Build
+
+`.gitignore`d: `build_host/`, `build_host.log`, `build_*`.
+
+```sh
+# Prerequisites, sibling layout expected by host/CMakeLists.txt:
+#   <parent>/shapo-gfx      git clone https://github.com/shapoco/shapo-gfx
+#   <parent>/sgfx-examples  git clone https://github.com/shapoco/sgfx-examples
+#   <parent>/games/homefield  this repo
+export SHAPOGFX_PATH=<parent>/shapo-gfx
+# (or set SGFX_EXAMPLES_DIR=<parent>/sgfx-examples if the clones live elsewhere)
+
+cmake -S host -B build_host && cmake --build build_host -j
+./preview.sh -t 1 title.png                   # title frame
+./preview.sh -x auto -t 4 battle.png          # the bot plays a battle
+./preview.sh -x auto -x trace -t 200 log.png  # phase/stage log on stderr
+./build_host/homefield-play                   # 960x640 X11 window (needs libx11-dev)
+```
+
+**Web:** `make -C web` (needs Emscripten `emcc`) writes `web/site/homefield.wasm` and the page;
+`make -C web serve` serves it at `:8000`; `make -C web check` runs a few frames under Node.
+The built page is checked in under `web/site/` for GitHub Pages.
+
+Dev commands via `-x`: `auto` (bot), `trace`, `god`, `seed N`, `chapter 2`, `chapter 3`.
+Note: the preview's `-t T` shows the frame at game time ~`T-1.0` (the host warms up from 1 s).
+
+## Source map
+
+| file | what |
+|---|---|
+| `app/game.hpp` | structs: party, enemies, weapons, relics, stages, game state |
+| `app/data.cpp` | names, campaign script (22 stages), weapon/relic generators, diorama layouts, shop |
+| `app/logic.cpp` | turn flow, damage, skills, relics, enemy AI, camp/shop/equip, victory, bot |
+| `app/render.cpp` | procedural textures, backdrop, meshes/frustums/bones, models, scene, JRPG UI |
+| `app/app.cpp` | ShapoGFX glue + `-x` command hook |
+| `host/` | CMake, preview host (`preview`), X11 player (`play.cpp`) |
+| `web/` | Emscripten makefile (`web.mk`), page, WASM viewer + key bits, node check |
+
+A full bot playthrough runs about two minutes from title to ending; battles are deliberately
+forgiving — difficulty is the next dial.

@@ -1,0 +1,7 @@
+build_host/
+build_host.log
+build_*/
+*.o
+*.a
+preview.png
+out*.png
