@@ -188,7 +188,7 @@ static void killEnemy(int ei, int actor) {
       if (G.enemies[j].hp <= 0) killEnemy(j, actor);
     }
   }
-  overdriveGain(10 + (actor >= 0 ? 2 : 0));
+  overdriveGain(6 + (actor >= 0 ? 1 : 0));
 }
 
 static void damageEnemy(int ei, float mult, int actor, int color) {
@@ -247,7 +247,7 @@ static void hitParty(int mi, float mult, int srcEnemy, int color) {
     addFtxt(enX(srcEnemy), 1.1f, enZ(srcEnemy), "2", 4, false);
     if (ae.hp <= 0) killEnemy(srcEnemy, -2);
   }
-  overdriveGain(6);
+  overdriveGain(4);
   if (mb.hp <= 0) {
     mb.hp = 0;
     mb.alive = false;
@@ -332,8 +332,9 @@ static void dealStanceHit(int actor) {
       int done = 0;
       for (int i = G.groups[g].start; i < G.groups[g].start + G.groups[g].count && done < 3; i++) {
         if (!G.enemies[i].alive) continue;
-        damageEnemy(i, 0.80f, actor, 0);
-        done++, hits++;
+        damageEnemy(i, done == 0 ? 1.00f : 0.35f, actor, 0);
+        done++;
+        hits++;
       }
       break;
     }
@@ -341,24 +342,26 @@ static void dealStanceHit(int actor) {
       int done = 0;
       for (int i = G.groups[g].start; i < G.groups[g].start + G.groups[g].count && done < 2; i++) {
         if (!G.enemies[i].alive) continue;
-        damageEnemy(i, done == 0 ? 1.30f : 0.65f, actor, 0);
-        done++, hits++;
+        damageEnemy(i, done == 0 ? 1.25f : 0.55f, actor, 0);
+        done++;
+        hits++;
       }
       break;
     }
     case S_SPIN: {
-      for (int k = 0; k < 2; k++) {
-        const int ei = randomAlive();
-        if (ei >= 0) {
-          damageEnemy(ei, 0.95f, actor, 0);
-          hits++;
-        }
+      int idx[8], n = 0;
+      for (int i = G.groups[g].start; i < G.groups[g].start + G.groups[g].count && n < 8; i++)
+        if (G.enemies[i].alive) idx[n++] = i;
+      for (int k = 0; k < 3 && n > 0; k++) {
+        const int ei = idx[G.rng.range(n)];
+        damageEnemy(ei, 0.55f, actor, 0);
+        hits++;
       }
       break;
     }
     case S_LUNGE: {
       if (fx >= 0) {
-        damageEnemy(fx, 1.75f, actor, 0);
+        damageEnemy(fx, 1.65f, actor, 0);
         hits++;
       }
       break;
@@ -409,21 +412,21 @@ static void dealStanceHit(int actor) {
     Member &mb = G.party[actor];
     mb.mp = std::min(maxMpOf(actor), mb.mp + 1);
   }
-  overdriveGain(8 + hits * 2);
+  overdriveGain(5 + hits);
   (void)fx;
 }
 
 static void actionSkill(int actor, int skill, int group, int ally) {
   Member &mb = G.party[actor];
   mb.mp -= skillSp(skill);
-  overdriveGain(10);
+  overdriveGain(5);
   switch (skill) {
     case SK_CUTS: {
       const int g = group;
       for (int i = G.groups[g].start; i < G.groups[g].start + G.groups[g].count; i++) {
         if (!G.enemies[i].alive) continue;
         addFx(enX(i), enZ(i), 0, 0, 1.2f);
-        damageEnemy(i, 0.85f, actor, 1);
+        damageEnemy(i, 1.15f, actor, 1);
       }
       if (G.nGroups > g && G.groups[g].count) addFx(ANCHOR[g][0], ANCHOR[g][1], 0, 2, 1.0f);
       logMsg("%s: THOUSAND CUTS!", roleName(actor));
@@ -438,7 +441,7 @@ static void actionSkill(int actor, int skill, int group, int ally) {
         if (!n) break;
         const int ei = idx[G.rng.range(n)];
         addFx(enX(ei), enZ(ei), 0, 4, 1.0f);
-        damageEnemy(ei, 1.30f, actor, 1);
+        damageEnemy(ei, 1.50f, actor, 1);
       }
       logMsg("%s: FORK HURL!", roleName(actor));
       break;
@@ -451,7 +454,7 @@ static void actionSkill(int actor, int skill, int group, int ally) {
         if (!n) break;
         const int ei = idx[G.rng.range(n)];
         addFx(enX(ei), enZ(ei), 0, 4, 0.7f);
-        damageEnemy(ei, 0.50f, actor, 1);
+        damageEnemy(ei, 0.60f, actor, 1);
       }
       logMsg("%s: COVER FIRE!", roleName(actor));
       break;
@@ -470,7 +473,7 @@ static void actionSkill(int actor, int skill, int group, int ally) {
     }
     case SK_HANDS: {
       Member &t = G.party[ally];
-      const int amt = 16 + 2 * mb.level;
+      const int amt = 12 + 2 * mb.level;
       t.hp = std::min(maxHpOf(ally), t.hp + amt);
       addFtxt(partyPX(ally), 1.6f, partyPZ(ally), "+HEAL", 3, true);
       logMsg("%s: LAYING ON OF HANDS!", roleName(actor));
@@ -480,7 +483,7 @@ static void actionSkill(int actor, int skill, int group, int ally) {
       for (int i = 0; i < G.nEnemies; i++) {
         if (!G.enemies[i].alive) continue;
         addFx(enX(i), enZ(i), 0, 2, 0.9f);
-        damageEnemy(i, 0.65f, actor, 1);
+        damageEnemy(i, 0.70f, actor, 1);
       }
       G.flash = std::max(G.flash, 0.6f);
       logMsg("%s: HYMN OF RUIN!", roleName(actor));
@@ -493,7 +496,7 @@ static void actionSkill(int actor, int skill, int group, int ally) {
 static void actionAttack(int actor) { dealStanceHit(actor); }
 static void actionGuard(int actor) {
   G.party[actor].guard = 1;
-  overdriveGain(10);
+  overdriveGain(5);
   addFtxt(partyPX(actor), 1.4f, partyPZ(actor), "GUARD", 1, false);
   logMsg("%s GUARDS.", roleName(actor));
 }
@@ -506,7 +509,7 @@ static void actionOverdrive(int actor) {
     if (!G.enemies[i].alive) continue;
     addFx(enX(i), enZ(i), 0, 2, 1.4f + 0.3f * (float)G.enemies[i].slot);
     G.enemies[i].guarding = 0;
-    damageEnemy(i, 1.90f, actor, 1);
+    damageEnemy(i, 1.60f, actor, 1);
   }
 }
 static void actionItem(int actor, int item, int ally) {
@@ -514,8 +517,8 @@ static void actionItem(int actor, int item, int ally) {
   if (item == 0) {  // ration
     if (G.items[0] <= 0) return;
     G.items[0]--;
-    t.hp = std::min(maxHpOf(ally), t.hp + 16);
-    addFtxt(partyPX(ally), 1.6f, partyPZ(ally), "+16", 3, true);
+    t.hp = std::min(maxHpOf(ally), t.hp + 14);
+    addFtxt(partyPX(ally), 1.6f, partyPZ(ally), "+14", 3, true);
     logMsg("%s: RATION.", roleName(actor));
   } else {  // tonic
     if (G.items[1] <= 0) return;
@@ -610,7 +613,7 @@ static void enemyAct(int ei) {
       addFx(0, 0, 0, 3, 1.6f);
       G.shake = std::max(G.shake, 0.6f);
       for (int m = 0; m < R_COUNT; m++) {
-        if (G.party[m].joined && G.party[m].alive) hitParty(m, 0.52f, ei, 2);
+        if (G.party[m].joined && G.party[m].alive) hitParty(m, 0.80f, ei, 2);
       }
       break;
     }
@@ -702,6 +705,10 @@ void setupBattle(int stageIndex) {
 }
 
 static void beginEnemyPhaseEnd() {
+  if (G.trace) {
+    std::fprintf(stderr, "  t=%6.2f r%d end: p0=%d p1=%d p2=%d en=%d\n", (double)G.time, G.round, G.party[0].hp,
+                 G.party[1].hp, G.party[2].hp, totalAliveEnemies());
+  }
   // round wrap: reset guards/flags, new party round
   G.round++;
   for (int m = 0; m < R_COUNT; m++) {
@@ -712,8 +719,8 @@ static void beginEnemyPhaseEnd() {
   int first = -1;
   for (int m = 0; m < R_COUNT; m++)
     if (G.party[m].joined && G.party[m].alive) {
-      first = m;
-      break;
+      G.party[m].mp = std::min(maxMpOf(m), G.party[m].mp + 1);
+      if (first < 0) first = m;
     }
   if (first < 0) return;
   G.actor = first;
@@ -728,14 +735,14 @@ static void campRest() {
     Member &mb = G.party[m];
     if (!mb.joined) continue;
     mb.alive = true;
-    mb.hp = maxHpOf(m);
+    if (mb.hp < maxHpOf(m)) mb.hp = std::min(maxHpOf(m), mb.hp + maxHpOf(m) / 2 + 2);
     mb.mp = maxMpOf(m);
     mb.guard = 0;
     mb.acted = false;
     mb.deadT = 9.0f;
   }
   G.restCount++;
-  logMsg("THE PARTY RESTS BY THE WHEELS.");
+  logMsg("THE PARTY RESTS BY THE WHEELS. HALF HEALED, SP FULL.");
 }
 
 // --- stages ---------------------------------------------------------------------
@@ -827,9 +834,9 @@ static void updateBot(float dt) {
   switch (G.phase) {
     case PH_TITLE:
       if (G.botT >= 0.5f) {
-        const bool godF = G.god, trF = G.trace;
+        const bool mashF = G.mash, godF = G.god, trF = G.trace;
         newGame(20261221ull);
-        G.bot = true, G.god = godF, G.trace = trF;
+        G.bot = true, G.mash = mashF, G.god = godF, G.trace = trF;
         G.botT = 0;
       }
       break;
@@ -857,6 +864,8 @@ static void updateBot(float dt) {
         if (G.restCount == 0) {
           campRest();
           checkpoint = G;
+        } else if (G.mash) {
+          enterStage(G.stage + 1);
         } else if (G.botStep == 0) {
           G.shopSel = 0;
           G.phase = PH_SHOP;
@@ -878,9 +887,9 @@ static void updateBot(float dt) {
     case PH_SHOP:
       if (G.botT >= 0.5f) {
         G.botT = 0;
-        // buy rations while affordable (twice), then leave
-        if (G.gold >= 6 && G.items[0] < 5) {
-          G.gold -= 6;
+        // buy rations while affordable, then leave
+        if (G.gold >= 8 && G.items[0] < 6) {
+          G.gold -= 8;
           G.items[0]++;
         } else {
           G.phase = PH_CAMP;
@@ -910,9 +919,17 @@ static void updateBot(float dt) {
       break;
     case PH_GAMEOVER:
       if (G.botT >= 1.5f) {
-        const bool botF = G.bot, godF = G.god, trF = G.trace;
+        const bool botF = G.bot, mashF = G.mash, godF = G.god, trF = G.trace;
         G = checkpoint;
-        G.bot = botF, G.god = godF, G.trace = trF;
+        G.bot = botF, G.mash = mashF, G.god = godF, G.trace = trF;
+        for (int m = 0; m < R_COUNT; m++) {
+          if (!G.party[m].joined) continue;
+          G.party[m].alive = true;
+          G.party[m].hp = maxHpOf(m);
+          G.party[m].mp = maxMpOf(m);
+          G.party[m].guard = 0;
+          G.party[m].acted = false;
+        }
         G.phaseT = 0;
       }
       break;
@@ -920,37 +937,101 @@ static void updateBot(float dt) {
   }
 }
 
+static int firstAliveGroup() {
+  for (int g = 0; g < G.nGroups; g++)
+    if (aliveInGroup(g) > 0) return g;
+  return -1;
+}
+
+static int weakestAlly() {
+  int w = -1;
+  for (int m = 0; m < R_COUNT; m++) {
+    const Member &t = G.party[m];
+    if (!t.joined || !t.alive) continue;
+    if (w < 0 || t.hp * 100 / maxHpOf(m) < G.party[w].hp * 100 / maxHpOf(w)) w = m;
+  }
+  return w;
+}
+
+static float groupThreat(int g) {
+  const int cnt = aliveInGroup(g);
+  if (cnt <= 0) return -1.0f;
+  float t = 0;
+  int tot = 0;
+  bool allStun = true;
+  for (int i = G.groups[g].start; i < G.groups[g].start + G.groups[g].count; i++) {
+    const Enemy &e = G.enemies[i];
+    if (!e.alive) continue;
+    if (!e.stun) allStun = false;
+    tot += e.hp;
+    switch (e.kind) {
+      case E_ASSESSOR: t += 5.0f; break;
+      case E_CAPTAIN: t += 3.0f; break;
+      case E_SAPPER: t += 3.2f; break;
+      case E_MARKSMAN: t += 2.4f; break;
+      case E_TROOPER: t += 1.2f; break;
+      case E_SHIELD: t += 1.0f; break;
+      default: break;
+    }
+  }
+  t += 0.5f * (float)cnt;
+  if (tot <= 16) t += 1.4f;  // finishable
+  if (allStun) t *= 0.2f;
+  return t;
+}
+
+static int bestGroup() {
+  int best = -1;
+  float bt = -1;
+  for (int g = 0; g < G.nGroups; g++) {
+    const float t = groupThreat(g);
+    if (t > bt) bt = t, best = g;
+  }
+  return best;
+}
+
 static void botChooseAndAct() {
   if (G.bsub != BS_CMD) return;
   const int m = G.actor;
   Member &mb = G.party[m];
   if (!mb.joined || !mb.alive) return;
-  // overdrive when ready
-  if (G.overdrive >= 100) {
+  if (G.trace) {
+    std::fprintf(stderr, "  t=%6.2f r%d m%d hp=%d/%d mp=%d od=%d en=%d\n", (double)G.time, G.round, m, mb.hp, maxHpOf(m),
+                 mb.mp, G.overdrive, totalAliveEnemies());
+  }
+  // the button masher: always ATTACK, first living group
+  if (G.mash) {
+    const int g = firstAliveGroup();
+    if (g < 0) return;
+    G.targetGroup = g;
+    actionAttack(m);
+    startAct(0);
+    return;
+  }
+  const int gBest = bestGroup();
+  if (gBest < 0) return;
+  bool anyBoss = false;
+  for (int i = 0; i < G.nEnemies; i++)
+    if (G.enemies[i].alive && G.enemies[i].boss) anyBoss = true;
+  // overdrive when ready and worth it
+  if (G.overdrive >= 100 && (totalAliveEnemies() >= 2 || anyBoss)) {
     actionOverdrive(m);
     startAct(4);
     return;
   }
-  // find the juiciest group
-  int gBest = -1, cBest = -1;
-  for (int g = 0; g < G.nGroups; g++) {
-    const int c = aliveInGroup(g);
-    if (c > cBest) cBest = c, gBest = g;
+  const int weak = weakestAlly();
+  const bool lowAlly = weak >= 0 && G.party[weak].hp * 100 < maxHpOf(weak) * 42;
+  const bool josiahHeals = G.party[R_JOSIAH].joined && G.party[R_JOSIAH].alive &&
+                           G.party[R_JOSIAH].mp >= skillSp(SK_HANDS);
+  // spend a ration when someone is in trouble and no one can heal
+  if (lowAlly && !josiahHeals && G.items[0] > 0 && weak != -1) {
+    actionItem(m, 0, weak);
+    startAct(2);
+    return;
   }
-  if (gBest < 0) return;
-  // healer first
   if (m == R_JOSIAH) {
-    int hurt = -1;
-    for (int a = 0; a < R_COUNT; a++) {
-      const Member &t = G.party[a];
-      if (t.joined && t.alive && t.hp * 100 < maxHpOf(a) * 55) {
-        if (hurt < 0 || t.hp * 100 / maxHpOf(a) < G.party[hurt].hp * 100 / maxHpOf(hurt)) hurt = a;
-      }
-    }
-    if (hurt >= 0 && mb.mp >= skillSp(SK_HANDS)) {
-      G.pendingSkill = SK_HANDS;
-      G.targetAlly = hurt;
-      actionSkill(m, SK_HANDS, 0, hurt);
+    if (weak >= 0 && G.party[weak].hp * 100 < maxHpOf(weak) * 55 && mb.mp >= skillSp(SK_HANDS)) {
+      actionSkill(m, SK_HANDS, 0, weak);
       startAct(1);
       return;
     }
@@ -960,24 +1041,74 @@ static void botChooseAndAct() {
       return;
     }
   } else if (m == R_EARL) {
-    if (cBest >= 2 && mb.mp >= skillSp(SK_CUTS)) {
+    if (mb.hp * 100 < maxHpOf(m) * 22 && G.items[0] > 0) {
+      actionItem(m, 0, m);
+      startAct(2);
+      return;
+    }
+    // estimate kills: cuts (whole group, 1.15) vs hurl (two random, 1.5)
+    const float A = (float)memberAtk(m) * 100.0f;
+    int cutsKills = 0, cutsAlive = 0;
+    for (int i = G.groups[gBest].start; i < G.groups[gBest].start + G.groups[gBest].count; i++) {
+      const Enemy &e = G.enemies[i];
+      if (!e.alive) continue;
+      cutsAlive++;
+      if ((int)(A * 1.15f / (100.0f + (float)e.def * 4.0f)) >= e.hp) cutsKills++;
+    }
+    int hurlKills = 0;
+    for (int i = G.groups[gBest].start; i < G.groups[gBest].start + G.groups[gBest].count && hurlKills < 2; i++) {
+      const Enemy &e = G.enemies[i];
+      if (!e.alive) continue;
+      if ((int)(A * 1.50f / (100.0f + (float)e.def * 4.0f)) >= e.hp) hurlKills++;
+    }
+    int hul = hurlKills > 2 ? 2 : hurlKills;
+    if (mb.mp >= skillSp(SK_CUTS) && (cutsKills >= 2 || (cutsKills >= 1 && cutsAlive >= 3))) {
       G.targetGroup = gBest;
       actionSkill(m, SK_CUTS, gBest, 0);
       startAct(1);
       return;
     }
+    if (mb.mp >= skillSp(SK_HURL) && hul >= 1) {
+      G.targetGroup = gBest;
+      actionSkill(m, SK_HURL, gBest, 0);
+      startAct(1);
+      return;
+    }
+    if (mb.mp >= skillSp(SK_CUTS) && cutsAlive >= 2) {
+      G.targetGroup = gBest;
+      actionSkill(m, SK_CUTS, gBest, 0);
+      startAct(1);
+      return;
+    }
+    if (mb.mp >= skillSp(SK_HURL)) {
+      G.targetGroup = gBest;
+      actionSkill(m, SK_HURL, gBest, 0);
+      startAct(1);
+      return;
+    }
   } else if (m == R_MABEL) {
-    if (totalAliveEnemies() >= 2 && mb.mp >= skillSp(SK_COVER)) {
+    if (mb.mp >= skillSp(SK_FLASH) && aliveInGroup(gBest) >= 2) {
+      G.targetGroup = gBest;
+      actionSkill(m, SK_FLASH, gBest, 0);
+      startAct(1);
+      return;
+    }
+    if (mb.mp >= skillSp(SK_COVER) && totalAliveEnemies() >= 3) {
       actionSkill(m, SK_COVER, 0, 0);
       startAct(1);
       return;
     }
   }
-  // plain attack
+  // guard if badly hurt and nothing else helps
+  if (mb.hp * 100 < maxHpOf(m) * 20 && G.items[0] == 0) {
+    actionGuard(m);
+    startAct(3);
+    return;
+  }
+  // plain attack, aiming at the group with a live target
   G.targetGroup = gBest;
   G.cursor = 0;
   actionAttack(m);
-  G.actKind = 0;
   startAct(0);
 }
 
@@ -1277,19 +1408,18 @@ static void enemyPhaseTick(float dt) {
     while (G.enemyI < gr.count) {
       const int ei = gr.start + G.enemyI;
       Enemy &e = G.enemies[ei];
-      if (e.alive && !gr.acted) {
+      if (e.alive) {
         if (e.stun) {
           e.stun--;
           addFtxt(enX(ei), 1.7f, enZ(ei), "STUNNED", 1, false);
           G.enemyI++;
-          G.enemyTimer = 0.35f;
+          G.enemyTimer = 0.22f;
           return;
         }
-        // act
+        // every living enemy acts once a round
         G.enemyI++;
-        gr.acted = 1;
         enemyAct(ei);
-        G.enemyTimer = 0.45f;
+        G.enemyTimer = 0.40f;
         // party wiped?
         if (G.phase == PH_GAMEOVER) return;
         return;
@@ -1366,9 +1496,17 @@ void updateGame(float dt) {
         break;
       case PH_GAMEOVER:
         if (G.phaseT > 1.0f && (G.pressed & (1u << 4))) {
-          const bool b0 = G.bot, g0 = G.god, tr0 = G.trace;
+          const bool b0 = G.bot, m0 = G.mash, g0 = G.god, tr0 = G.trace;
           G = checkpoint;
-          G.bot = b0, G.god = g0, G.trace = tr0;
+          G.bot = b0, G.mash = m0, G.god = g0, G.trace = tr0;
+          for (int m = 0; m < R_COUNT; m++) {
+            if (!G.party[m].joined) continue;
+            G.party[m].alive = true;
+            G.party[m].hp = maxHpOf(m);
+            G.party[m].mp = maxMpOf(m);
+            G.party[m].guard = 0;
+            G.party[m].acted = false;
+          }
           G.phaseT = 0;
         }
         break;

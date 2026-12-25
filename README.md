@@ -10,7 +10,7 @@ preview / X11 window.
 
 [![trailer](media/homefield_title.png)](media/homefield_jrpg_trailer.mp4)
 
-**Trailer (30 s, with sound):** [media/homefield_jrpg_trailer.mp4](media/homefield_jrpg_trailer.mp4)
+**Trailer (33 s, with sound):** [media/homefield_jrpg_trailer.mp4](media/homefield_jrpg_trailer.mp4)
 
 | | |
 |---|---|
@@ -23,6 +23,9 @@ A scripted three-chapter campaign across the county — not a roguelike run.
 
 - **Dialogue & chapters** with a typewriter text box, speaker plate and chapter cards
   (22 stages in `app/data.cpp`).
+- **A compact HUD**: the 3D field takes most of the 480x320 screen; the party list is three
+  one-line rows along a 48-px bottom bar, commands are a 3x2 grid in its right corner, and submenus
+  (skill list, item list, target picker) float in a small window above the bar.
 - **Party battles**: party-then-enemies rounds on a 3D diorama field. Right-hand command window:
   **ATTACK / SKILL / ITEM / GUARD / THOUSAND CUTS**. Targeting cycles enemy groups or allies.
 - **Weapons** are generated farm tools (stance x attachment x brand x rarity), Borderlands-style:
@@ -82,7 +85,8 @@ cmake -S host -B build_host && cmake --build build_host -j
 `make -C web serve` serves it at `:8000`; `make -C web check` runs a few frames under Node.
 The built page is checked in under `web/site/` for GitHub Pages.
 
-Dev commands via `-x`: `auto` (bot), `trace`, `god`, `seed N`, `chapter 2`, `chapter 3`.
+Dev commands via `-x`: `auto` (bot), `mash` (mindless button-masher bot), `pose skill|item|group|ally`
+(opens a battle with that submenu showing), `trace`, `god`, `seed N`, `chapter 2`, `chapter 3`.
 Note: the preview's `-t T` shows the frame at game time ~`T-1.0` (the host warms up from 1 s).
 
 ## Source map
@@ -97,5 +101,7 @@ Note: the preview's `-t T` shows the frame at game time ~`T-1.0` (the host warms
 | `host/` | CMake, preview host (`preview`), X11 player (`play.cpp`) |
 | `web/` | Emscripten makefile (`web.mk`), page, WASM viewer + key bits, node check |
 
-A full bot playthrough runs about two minutes from title to ending; battles are deliberately
-forgiving — difficulty is the next dial.
+Mashing Space (always ATTACK the first group, never a skill, guard or ration) clears the first
+scouting party and then dies at The Road Gang in chapter one; the `auto` bot, which uses stances,
+skills, rations, group targeting and timing, finishes the campaign in about two minutes forty with
+several close rounds (the Assessor fight usually runs seven).

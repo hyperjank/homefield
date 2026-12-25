@@ -29,20 +29,44 @@ void command(const char *line) {
   if (!std::strcmp(line, "auto")) {
     G.bot = true;
     G.botT = 0;
+  } else if (!std::strcmp(line, "mash")) {
+    G.bot = true;
+    G.mash = true;
+    G.botT = 0;
   } else if (!std::strcmp(line, "god")) {
     G.god = true;
   } else if (!std::strcmp(line, "trace")) {
     G.trace = true;
+  } else if (!std::strncmp(line, "pose ", 5)) {
+    newGame(20261221ull);
+    enterStage(1);
+    const char *w = line + 5;
+    if (!std::strcmp(w, "skill")) {
+      G.bsub = BS_SKILL;
+      G.cursor = 0;
+    } else if (!std::strcmp(w, "item")) {
+      G.bsub = BS_ITEM;
+      G.cursor = 1;
+    } else if (!std::strcmp(w, "group")) {
+      G.bsub = BS_GROUP;
+      G.targetGroup = 1;
+    } else if (!std::strcmp(w, "ally")) {
+      G.bsub = BS_ALLY;
+      G.pendingSkill = SK_HANDS;
+      G.pendingItem = -1;
+      G.targetAlly = R_EARL;
+    }
+    G.phaseT = 0;
   } else if (!std::strncmp(line, "seed ", 5)) {
     const uint64_t sd = std::strtoull(line + 5, nullptr, 10);
-    const bool b = G.bot, g = G.god, t = G.trace;
+    const bool b = G.bot, ms = G.mash, g = G.god, t = G.trace;
     newGame(sd ? sd : 1ull);
-    G.bot = b, G.god = g, G.trace = t;
+    G.bot = b, G.mash = ms, G.god = g, G.trace = t;
   } else if (!std::strncmp(line, "chapter ", 8)) {
     const int ch = std::atoi(line + 8);
-    const bool b = G.bot, g = G.god, t = G.trace;
+    const bool b = G.bot, ms = G.mash, g = G.god, t = G.trace;
     newGame(20261221ull);
-    G.bot = b, G.god = g, G.trace = t;
+    G.bot = b, G.mash = ms, G.god = g, G.trace = t;
     if (ch >= 2) {
       G.party[R_MABEL].joined = true;
       initMember(R_MABEL);

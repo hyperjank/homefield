@@ -257,7 +257,7 @@ struct Game {
   uint16_t btn = 0, btnPrev = 0, pressed = 0;
 
   // dev / attract
-  bool bot = false, god = false, trace = false;
+  bool bot = false, mash = false, god = false, trace = false;
   float botT = 0;
   int botStep = 0;
 };

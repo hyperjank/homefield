@@ -130,23 +130,23 @@ const char *skillName(int s) {
 }
 const char *skillDesc(int s) {
   switch (s) {
-    case SK_CUTS: return "the whole group, 85%";
-    case SK_HURL: return "two foes, 130%";
+    case SK_CUTS: return "the whole group, 115%";
+    case SK_HURL: return "two foes, 150%";
     case SK_COVER: return "four shots, any foes";
     case SK_FLASH: return "a group, 35% and stunned";
-    case SK_HANDS: return "heal one ally, 16 + 2 a level";
-    case SK_HYMN: return "all foes, 65%";
+    case SK_HANDS: return "heal one ally, 12 + 2 a level";
+    case SK_HYMN: return "all foes, 70%";
   }
   return "";
 }
 int skillSp(int s) {
   switch (s) {
-    case SK_CUTS: return 4;
-    case SK_HURL: return 5;
-    case SK_COVER: return 4;
+    case SK_CUTS: return 6;
+    case SK_HURL: return 6;
+    case SK_COVER: return 5;
     case SK_FLASH: return 6;
-    case SK_HANDS: return 4;
-    case SK_HYMN: return 7;
+    case SK_HANDS: return 5;
+    case SK_HYMN: return 8;
   }
   return 0;
 }
@@ -224,17 +224,17 @@ void initMember(int role) {
   m.alive = true;
   switch (role) {
     case R_EARL:
-      m.maxhp = 36, m.maxmp = 10, m.atk = 10, m.def = 6, m.spd = 6;
+      m.maxhp = 34, m.maxmp = 10, m.atk = 10, m.def = 6, m.spd = 6;
       m.starter.stance = S_THRUST, m.starter.atk = 2, m.starter.crit = 6, m.starter.brand = B_WHITFIELD;
       std::strncpy(m.starter.name, "Rusty Pitchfork", sizeof(m.starter.name) - 1);
       break;
     case R_MABEL:
-      m.maxhp = 26, m.maxmp = 14, m.atk = 8, m.def = 4, m.spd = 8;
+      m.maxhp = 24, m.maxmp = 12, m.atk = 8, m.def = 4, m.spd = 8;
       m.starter.stance = S_THRUST, m.starter.atk = 1, m.starter.crit = 10, m.starter.brand = B_PEARLS;
       std::strncpy(m.starter.name, "Service Revolver", sizeof(m.starter.name) - 1);
       break;
     case R_JOSIAH:
-      m.maxhp = 28, m.maxmp = 16, m.atk = 8, m.def = 5, m.spd = 5;
+      m.maxhp = 26, m.maxmp = 14, m.atk = 8, m.def = 5, m.spd = 5;
       m.starter.stance = S_CLEAVE, m.starter.atk = 2, m.starter.crit = 5, m.starter.brand = B_COOP;
       std::strncpy(m.starter.name, "Twelve-Gauge", sizeof(m.starter.name) - 1);
       break;
@@ -246,12 +246,12 @@ void initMember(int role) {
 
 static const int ENEMY_BASE[E_COUNT][3] = {
     // hp, atk, def
-    {12, 7, 4},    // trooper
-    {10, 8, 2},    // marksman
-    {22, 6, 9},    // shield
+    {11, 6, 4},    // trooper
+    {10, 7, 2},    // marksman
+    {24, 6, 9},    // shield
     {12, 6, 3},    // sapper
-    {78, 12, 6},   // captain
-    {220, 17, 8},  // assessor
+    {66, 11, 6},   // captain
+    {190, 15, 8},  // assessor
 };
 static const int ENEMY_EXP[E_COUNT] = {14, 16, 26, 16, 90, 300};
 
@@ -293,7 +293,7 @@ static const StageDef STAGES[] = {
              "October, 1997. The Column came up Route 9 before sundown,",
              "hanging its red signal banners in the corn and calling it a",
              "police action. Earl Wexley heard the trucks from his porch."),
-    makeBattle(N_BATTLE, 1, "SCOUTING PARTY", 16, 2, {E_TROOPER, 3}, {E_MARKSMAN, 1}, {}),
+    makeBattle(N_BATTLE, 1, "SCOUTING PARTY", 16, 2, {E_TROOPER, 2}, {E_MARKSMAN, 1}, {}),
     makeText(1, "DEPUTY MABEL ORTIZ",
              "Earl? Mabel. Half the county called in a strange column of trucks.",
              "I can't raise the sheriff. But I've got a revolver and a bad",
@@ -367,8 +367,8 @@ void initEnemiesForStage(int stageIndex) {
       e.group = (uint8_t)g;
       e.slot = (uint8_t)i;
       const int k = kind < E_COUNT ? kind : 0;
-      const int hp = ENEMY_BASE[k][0] * (100 + 50 * (ch - 1)) / 100;
-      const int atk = ENEMY_BASE[k][1] + 2 * (ch - 1);
+      const int hp = ENEMY_BASE[k][0] * (100 + 65 * (ch - 1)) / 100;
+      const int atk = ENEMY_BASE[k][1] + 3 * (ch - 1);
       const int def = ENEMY_BASE[k][2] + (ch - 1);
       e.maxhp = e.hp = hp;
       e.atk = atk;
@@ -473,10 +473,10 @@ void buildSceneForChapter(int chapter) {
 void genShop() {
   G.shopCount = 0;
   ShopItem a = {};
-  a.kind = SHOP_RATION, a.price = 6;
+  a.kind = SHOP_RATION, a.price = 8;
   G.shop[G.shopCount++] = a;
   ShopItem b = {};
-  b.kind = SHOP_TONIC, b.price = 11;
+  b.kind = SHOP_TONIC, b.price = 12;
   G.shop[G.shopCount++] = b;
   ShopItem w = {};
   w.kind = SHOP_WEAPON;

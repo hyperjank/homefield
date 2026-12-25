@@ -1181,9 +1181,9 @@ static void buildWorld() {
     fov = 0.74f;
   } else {
     const float cx = -0.4f;
-    eye = {cx, 5.2f, 12.0f};
-    at = {cx * 0.55f + 0.35f, 1.4f, -3.5f};
-    fov = 0.82f;
+    eye = {cx, 4.1f, 9.2f};
+    at = {cx * 0.55f + 0.35f, 1.55f, -2.0f};
+    fov = 0.78f;
   }
   eye.x += shakeX;
   eye.y += shakeY;
@@ -1228,13 +1228,13 @@ static void buildWorld() {
         g3d.translate(px, 0.08f * k, pz);
         g3d.rotate(PI * 0.5f - 0.2f, 0, 1, 0);
         g3d.rotate(-1.35f * k, 1, 0, 0);
-        g3d.scale(1.5f, 1.5f, 1.5f);
+        g3d.scale(1.65f, 1.65f, 1.65f);
         drawMemberModel(g3d, m);
         g3d.popState();
         continue;
       }
       const float bob = 0.012f * std::sin(t * 2.2f + (float)m * 1.7f);
-      float s = 1.5f;
+      float s = 1.65f;
       if (mb.hitT < 0.14f) s *= 1.0f + 0.08f * (1.0f - mb.hitT / 0.14f);
       g3d.pushState();
       g3d.translate(px, bob, pz);
@@ -1253,14 +1253,14 @@ static void buildWorld() {
         g3d.translate(enX(i), -0.3f * k * k, enZ(i));
         g3d.rotate(-PI * 0.5f + e.yawOff, 0, 1, 0);
         g3d.rotate(1.35f * k, 1, 0, 0);
-        const float sk = (1.0f - 0.2f * k) * 1.5f * e.scale;
+        const float sk = (1.0f - 0.2f * k) * 1.65f * e.scale;
         g3d.scale(sk, sk, sk);
         drawEnemyModel(g3d, e.kind);
         g3d.popState();
         continue;
       }
       const float bob = 0.014f * std::sin(t * 2.0f + (float)i * 1.3f);
-      float s = 1.5f * e.scale * (e.boss ? 1.16f : 1.0f);
+      float s = 1.65f * e.scale * (e.boss ? 1.16f : 1.0f);
       float jx = 0, jz = 0;
       if (e.hitT < 0.14f) {
         const float k = 1.0f - e.hitT / 0.14f;
@@ -1533,202 +1533,196 @@ static const char *groupName(int g) {
   return "?";
 }
 
+// compact battle HUD: slim top chips, one-line party list, 3x2 command grid
 static void drawBattleHud(g2::Graphics2D &g) {
   const StageDef &st = stageDef(G.stage);
   const bool choosingGroup = (G.phase == PH_BATTLE && G.bsub == BS_GROUP);
   const bool choosingAlly = (G.phase == PH_BATTLE && G.bsub == BS_ALLY);
+  char buf[64];
 
-  // title + round
-  win(g, 6, 4, 156, 30);
-  txt(g, F_S08, 14, 8, st.title, rgb(255, 226, 150), rgb(20, 12, 24), 1, 0);
-  char buf[48];
-  std::snprintf(buf, sizeof(buf), "ROUND %d", G.round);
-  txt(g, F_S07, 14, 21, buf, rgb(190, 200, 226), 0, 0, 0);
-
-  // gold + overdrive
-  win(g, W - 196, 4, 190, 34);
-  std::snprintf(buf, sizeof(buf), "$%d", G.gold);
-  txt(g, F_S08, W - 12, 8, buf, rgb(255, 220, 110), 0, 0, 2);
-  txt(g, F_S07, W - 190, 22, "THOUSAND CUTS", rgb(255, 226, 150), 0, 0, 0);
-  hpBar(g, W - 100, 22, 86, G.overdrive, 100, G.overdrive >= 100 ? rgb(255, 210, 80) : rgb(226, 120, 60));
-  if (G.overdrive >= 100) {
-    const int blink = (int)(140 + 110 * std::abs(std::sin(G.time * 6.0f)));
-    txt(g, F_S05, W - 100, 29, "READY", rgb(255, 240, 160, blink), 0, 0, 0);
+  // ---- top-left: stage title + round
+  {
+    const int w = strw(F_S07, st.title) + 40;
+    win(g, 4, 3, w, 16);
+    txt(g, F_S07, 9, 7, st.title, rgb(255, 226, 150), 0, 0, 0);
+    std::snprintf(buf, sizeof(buf), "R%d", G.round);
+    txt(g, F_S07, w + 1, 7, buf, rgb(200, 208, 232), 0, 0, 2);
   }
-
-  // the boss bar
+  // ---- top-right: purse + overdrive
+  {
+    win(g, W - 132, 3, 128, 16);
+    std::snprintf(buf, sizeof(buf), "$%d", G.gold);
+    txt(g, F_S07, W - 9, 7, buf, rgb(255, 220, 110), 0, 0, 2);
+    txt(g, F_S05, W - 127, 8, "CUTS", G.overdrive >= 100 ? rgb(255, 232, 150) : rgb(170, 180, 214), 0, 0, 0);
+    g.setBlend(g2::BlendMode::NONE, 255);
+    g.fillRect(W - 104, 9, 62, 5, rgb(10, 8, 18));
+    g.setBlend(g2::BlendMode::ALPHA, 255);
+    g.fillRect(W - 103, 10, 60, 3, rgb(56, 48, 70));
+    const int fw = (W - 103) + 60 * G.overdrive / 100;
+    g.fillRect(W - 103, 10, 60 * G.overdrive / 100 - 0, 3, G.overdrive >= 100 ? rgb(255, 210, 80) : rgb(226, 120, 60));
+    (void)fw;
+  }
+  // ---- last battle message, centred on the top edge
+  if (G.log[0][0] && G.logT[0] < 4.0f) {
+    txt(g, F_S07, W / 2, 20, G.log[0], rgb(250, 240, 216), rgb(22, 12, 24), 1, 1);
+  }
+  // ---- boss bar
   for (int i = 0; i < G.nEnemies; i++) {
     const Enemy &e = G.enemies[i];
     if (!e.alive || !e.boss) continue;
-    win(g, W / 2 - 96, 40, 192, 30);
-    txt(g, F_S08, W / 2 - 88, 44, enemyName(e.kind), rgb(255, 226, 170), rgb(20, 12, 24), 1, 0);
+    win(g, W / 2 - 84, 28, 168, 17);
+    txt(g, F_S07, W / 2 - 79, 33, enemyName(e.kind), rgb(255, 226, 170), 0, 0, 0);
     std::snprintf(buf, sizeof(buf), "%d/%d", e.hp, e.maxhp);
-    txt(g, F_S07, W / 2 + 88, 45, buf, rgb(220, 210, 226), 0, 0, 2);
-    hpBar(g, W / 2 - 88, 58, 176, e.hp, e.maxhp, rgb(230, 70, 56));
+    txt(g, F_S05, W / 2 + 79, 34, buf, rgb(228, 216, 228), 0, 0, 2);
+    g.setBlend(g2::BlendMode::NONE, 255);
+    g.fillRect(W / 2 - 40, 37, 82, 4, rgb(10, 8, 18));
+    g.setBlend(g2::BlendMode::ALPHA, 255);
+    g.fillRect(W / 2 - 39, 38, 80, 2, rgb(70, 30, 30));
+    g.fillRect(W / 2 - 39, 38, 80 * e.hp / std::max(1, e.maxhp), 2, rgb(232, 78, 60));
     break;
   }
 
-  // group labels and minis
+  // ---- group chips over the Column
   for (int gr = 0; gr < G.nGroups; gr++) {
-    const int cnt = [&]() {
-      int c = 0;
-      for (int i = G.groups[gr].start; i < G.groups[gr].start + G.groups[gr].count; i++)
-        if (G.enemies[i].alive) c++;
-      return c;
-    }();
-    if (cnt <= 0) continue;
+    int cnt = 0;
     float ax = 0, az = 0;
-    {
-      int n2 = 0;
-      for (int i = G.groups[gr].start; i < G.groups[gr].start + G.groups[gr].count; i++) {
-        if (!G.enemies[i].alive) continue;
-        ax += enX(i), az += enZ(i), n2++;
-      }
-      if (n2 > 0) ax /= (float)n2, az /= (float)n2;
+    for (int i = G.groups[gr].start; i < G.groups[gr].start + G.groups[gr].count; i++) {
+      if (!G.enemies[i].alive) continue;
+      cnt++;
+      ax += enX(i), az += enZ(i);
     }
+    if (!cnt) continue;
+    ax /= (float)cnt, az /= (float)cnt;
     float sx, sy;
-    if (project(ax, 2.8f + (gr == 1 ? 0.5f : 0.0f), az, sx, sy)) {
-      std::snprintf(buf, sizeof(buf), "%s x%d", groupName(gr), cnt);
-      const int w = strw(F_S07, buf) + 10;
-      const bool sel = choosingGroup && G.targetGroup == gr;
-      g.setBlend(g2::BlendMode::ALPHA, 255);
-      g.fillRect((int)sx - w / 2, (int)sy - 9, w, 12, sel ? rgb(84, 62, 26, 230) : rgb(14, 12, 26, 190));
-      g.drawRect((int)sx - w / 2, (int)sy - 9, w, 12, sel ? rgb(255, 226, 130) : rgb(120, 128, 170));
-      txt(g, F_S07, (int)sx, (int)sy - 8, buf, sel ? rgb(255, 240, 180) : rgb(226, 226, 236), 0, 0, 1);
-      if (sel) {
-        const float bob = 3.0f * std::abs(std::sin(G.time * 7.0f));
-        g.fillTriangle((int)sx - 5, (int)sy + 4, (int)sx + 5, (int)sy + 4, (int)sx, (int)(sy + 10 + bob),
-                       rgb(255, 226, 130));
-      }
+    if (!project(ax, 3.35f + (gr == 1 ? 0.28f : 0.0f), az, sx, sy)) continue;
+    std::snprintf(buf, sizeof(buf), "%s x%d", groupName(gr), cnt);
+    const int w = strw(F_S05, buf) + 6;
+    const bool sel = choosingGroup && G.targetGroup == gr;
+    const int x = (int)sx - w / 2, y = (int)sy - 6;
+    g.setBlend(g2::BlendMode::ALPHA, 255);
+    g.fillRect(x, y, w, 9, sel ? rgb(96, 72, 30, 235) : rgb(14, 12, 26, 200));
+    if (sel) g.drawRect(x, y, w, 9, rgb(255, 226, 130));
+    txt(g, F_S05, (int)sx, y + 2, buf, sel ? rgb(255, 242, 190) : rgb(226, 226, 236), 0, 0, 1);
+    if (sel) {
+      const float bob = 2.0f * std::abs(std::sin(G.time * 7.0f));
+      g.fillTriangle(x + w / 2 - 4, y + 10, x + w / 2 + 4, y + 10, x + w / 2, (int)(y + 14 + bob), rgb(255, 226, 130));
     }
   }
+  // minor enemy hp bars, only when hurt
   for (int i = 0; i < G.nEnemies; i++) {
     const Enemy &e = G.enemies[i];
     if (!e.alive || e.boss || e.hp >= e.maxhp) continue;
     float sx, sy;
-    if (!project(enX(i), 2.05f * e.scale, enZ(i), sx, sy)) continue;
-    hpBar(g, (int)sx - 8, (int)sy, 16, e.hp, e.maxhp, rgb(232, 96, 70));
+    if (!project(enX(i), 2.95f * e.scale, enZ(i), sx, sy)) continue;
+    g.setBlend(g2::BlendMode::NONE, 255);
+    g.fillRect((int)sx - 7, (int)sy, 14, 4, rgb(10, 8, 18));
+    g.setBlend(g2::BlendMode::ALPHA, 255);
+    g.fillRect((int)sx - 6, (int)sy + 1, 12 * e.hp / std::max(1, e.maxhp), 2, rgb(232, 96, 70));
   }
-
-  // the ally marker when choosing a heal / ration target
   if (choosingAlly) {
     const int m = G.targetAlly;
     float sx, sy;
-    if (project(partyPX(m), 2.0f, partyPZ(m), sx, sy)) {
-      const float bob = 3.0f * std::abs(std::sin(G.time * 7.0f));
+    if (project(partyPX(m), 3.4f, partyPZ(m), sx, sy)) {
+      const float bob = 2.0f * std::abs(std::sin(G.time * 7.0f));
       g.setBlend(g2::BlendMode::ALPHA, 255);
-      g.fillTriangle((int)sx - 6, (int)(sy - 4 - bob), (int)sx + 6, (int)(sy - 4 - bob), (int)sx, (int)(sy + 4 - bob),
+      g.fillTriangle((int)sx - 5, (int)(sy - bob), (int)sx + 5, (int)(sy - bob), (int)sx, (int)(sy + 5 - bob),
                      rgb(150, 240, 150));
     }
   }
 
-  // the last battle message
-  if (G.log[0][0] && G.logT[0] < 4.0f) {
-    const int w = strw(F_S08, G.log[0]) + 16;
-    g.setBlend(g2::BlendMode::ALPHA, 255);
-    g.fillRect(W / 2 - w / 2, 74, w, 14, rgb(10, 8, 20, 190));
-    txt(g, F_S08, W / 2, 77, G.log[0], rgb(246, 236, 214), rgb(20, 12, 24), 1, 1);
-  }
+  // ---- bottom bar (48 px tall)
+  g.setBlend(g2::BlendMode::NONE, 255);
+  g.fillRect(0, 270, W, 2, rgb(4, 4, 10));
+  g.setBlend(g2::BlendMode::ALPHA, 255);
+  g.fillRect(0, 272, W, 48, rgb(14, 24, 62, 236));
+  g.fillRect(0, 272, W, 1, rgb(120, 140, 205));
+  g.fillRect(0, 273, W, 1, rgb(48, 62, 118));
+  g.fillRect(0, 274, W, 1, rgb(26, 38, 84));
 
-  // ---- bottom window: party and commands
-  win(g, 6, 200, 468, 116);
+  // party rows (one line each)
   for (int m = 0; m < R_COUNT; m++) {
     const Member &mb = G.party[m];
     if (!mb.joined) continue;
-    const int y = 208 + m * 32;
+    const int y = 278 + m * 14;
     const bool active = (G.phase == PH_BATTLE || G.phase == PH_ACT) && G.actor == m && mb.alive;
-    if (active) txt(g, F_S12, 10, y + 2, ">", rgb(255, 226, 130), 0, 0, 0);
-    txt(g, F_S08, 22, y, roleName(m), mb.alive ? (active ? rgb(255, 236, 180) : rgb(232, 228, 220)) : rgb(130, 124, 140),
+    if (active) txt(g, F_S07, 4, y, ">", rgb(255, 226, 130), 0, 0, 0);
+    txt(g, F_S07, 12, y, roleName(m), mb.alive ? (active ? rgb(255, 238, 186) : rgb(232, 228, 220)) : rgb(130, 124, 140),
         0, 0, 0);
-    std::snprintf(buf, sizeof(buf), "LV %d", mb.level);
-    txt(g, F_S07, 22, y + 13, buf, rgb(170, 180, 210), 0, 0, 0);
     if (!mb.alive) {
-      txt(g, F_S12, 96, y + 4, "DOWN", rgb(230, 84, 70), rgb(20, 10, 20), 1, 0);
+      txt(g, F_S07, 74, y, "DOWN", rgb(236, 92, 74), rgb(20, 10, 20), 1, 0);
       continue;
     }
-    hpBar(g, 96, y + 2, 78, mb.hp, maxHpOf(m), mb.hp * 3 < maxHpOf(m) ? rgb(240, 150, 60) : rgb(110, 220, 120));
+    hpBar(g, 79, y + 2, 40, mb.hp, maxHpOf(m), mb.hp * 3 < maxHpOf(m) ? rgb(240, 150, 60) : rgb(110, 220, 120));
     std::snprintf(buf, sizeof(buf), "%d/%d", mb.hp, maxHpOf(m));
-    txt(g, F_S07, 180, y + 1, buf, rgb(236, 232, 226), 0, 0, 0);
-    hpBar(g, 96, y + 12, 52, mb.mp, maxMpOf(m), rgb(110, 160, 250));
+    txt(g, F_S05, 122, y + 1, buf, rgb(236, 232, 226), 0, 0, 0);
+    hpBar(g, 151, y + 2, 22, mb.mp, maxMpOf(m), rgb(110, 160, 250));
     std::snprintf(buf, sizeof(buf), "%d/%d", mb.mp, maxMpOf(m));
-    txt(g, F_S07, 154, y + 11, buf, rgb(196, 206, 232), 0, 0, 0);
-    if (mb.guard) txt(g, F_S07, 244, y + 11, "GUARD", rgb(150, 210, 250), 0, 0, 2);
+    txt(g, F_S05, 176, y + 1, buf, rgb(196, 206, 232), 0, 0, 0);
+    if (mb.guard) txt(g, F_S05, 207, y + 1, "GUARD", rgb(150, 210, 250), 0, 0, 0);
   }
 
-  // command panel
-  win(g, 272, 204, 198, 108);
-  const Member &mb = G.party[G.actor];
-  if (G.phase == PH_BATTLE) {
-    switch (G.bsub) {
-      case BS_CMD: {
-        static const char *CMDS[5] = {"ATTACK", "SKILL", "ITEM", "GUARD", "THOUSAND CUTS"};
-        const int n = 4 + (G.overdrive >= 100 ? 1 : 0);
-        for (int i = 0; i < n; i++) {
-          const bool od = (i == 4);
-          txt(g, F_S08, 290, 212 + i * 17, CMDS[i], od ? rgb(255, 214, 96) : rgb(240, 234, 220), 0, 0, 0);
-          if (G.cursor == i) txt(g, F_S08, 280, 212 + i * 17, ">", rgb(255, 226, 130), 0, 0, 0);
-        }
-        break;
+  // command grid
+  g.fillRect(292, 276, 1, 40, rgb(66, 86, 150));
+  {
+    static const char *CMDS[5] = {"ATTACK", "SKILL", "ITEM", "GUARD", "CUTS"};
+    const int n = 4 + (G.overdrive >= 100 ? 1 : 0);
+    int sel = -1;
+    if (G.phase == PH_BATTLE) {
+      switch (G.bsub) {
+        case BS_CMD: sel = G.cursor; break;
+        case BS_SKILL: sel = 1; break;
+        case BS_ITEM: sel = 2; break;
+        case BS_ALLY: sel = G.pendingItem >= 0 ? 2 : 1; break;
+        case BS_GROUP: sel = G.pendingSkill != SK_NONE ? 1 : 0; break;
       }
-      case BS_SKILL: {
-        for (int i = 0; i < 2; i++) {
-          const int sk = skillAt(G.actor, i);
-          std::snprintf(buf, sizeof(buf), "%s  %d", skillName(sk), skillSp(sk));
-          const bool ok = mb.mp >= skillSp(sk);
-          txt(g, F_S08, 290, 212 + i * 17, buf, ok ? rgb(240, 234, 220) : rgb(120, 116, 134), 0, 0, 0);
-          if (G.cursor == i) txt(g, F_S08, 280, 212 + i * 17, ">", rgb(255, 226, 130), 0, 0, 0);
-        }
-        txt(g, F_S07, 280, 256, skillDesc(skillAt(G.actor, G.cursor)), rgb(180, 196, 232), 0, 0, 0);
-        txt(g, F_S07, 280, 270, "SPACE choose   X back", rgb(140, 148, 180), 0, 0, 0);
-        break;
-      }
-      case BS_ITEM: {
-        std::snprintf(buf, sizeof(buf), "RATIONS  x%d", G.items[0]);
-        txt(g, F_S08, 290, 212, buf, G.items[0] > 0 ? rgb(240, 234, 220) : rgb(120, 116, 134), 0, 0, 0);
-        std::snprintf(buf, sizeof(buf), "TONICS   x%d", G.items[1]);
-        txt(g, F_S08, 290, 229, buf, G.items[1] > 0 ? rgb(240, 234, 220) : rgb(120, 116, 134), 0, 0, 0);
-        txt(g, F_S08, 280, 212 + G.cursor * 17, ">", rgb(255, 226, 130), 0, 0, 0);
-        txt(g, F_S07, 280, 256, "ration heals 16 HP, tonic 8 SP", rgb(180, 196, 232), 0, 0, 0);
-        txt(g, F_S07, 280, 270, "SPACE choose   X back", rgb(140, 148, 180), 0, 0, 0);
-        break;
-      }
-      case BS_GROUP: {
-        txt(g, F_S07, 282, 210, "TARGET GROUP", rgb(255, 226, 150), 0, 0, 0);
-        int row = 0;
-        for (int gr = 0; gr < G.nGroups; gr++) {
-          int cnt = 0;
-          for (int i = G.groups[gr].start; i < G.groups[gr].start + G.groups[gr].count; i++)
-            if (G.enemies[i].alive) cnt++;
-          if (!cnt) continue;
-          std::snprintf(buf, sizeof(buf), "%s x%d", groupName(gr), cnt);
-          const bool sel = G.targetGroup == gr;
-          txt(g, F_S08, 292, 224 + row * 16, buf, sel ? rgb(255, 240, 180) : rgb(226, 226, 236), 0, 0, 0);
-          if (sel) txt(g, F_S08, 282, 224 + row * 16, ">", rgb(255, 226, 130), 0, 0, 0);
-          row++;
-        }
-        txt(g, F_S07, 280, 280, "LEFT/RIGHT pick  SPACE hit  X back", rgb(140, 148, 180), 0, 0, 0);
-        break;
-      }
-      case BS_ALLY: {
-        txt(g, F_S07, 282, 210, G.pendingSkill == SK_HANDS ? "HEAL WHOM?" : "USE ON WHOM?", rgb(255, 226, 150), 0, 0, 0);
-        int row = 0;
-        for (int m = 0; m < R_COUNT; m++) {
-          const Member &t = G.party[m];
-          if (!t.joined || !t.alive) continue;
-          const bool sel = G.targetAlly == m;
-          txt(g, F_S08, 292, 224 + row * 16, roleName(m), sel ? rgb(255, 240, 180) : rgb(226, 226, 236), 0, 0, 0);
-          if (sel) txt(g, F_S08, 282, 224 + row * 16, ">", rgb(255, 226, 130), 0, 0, 0);
-          row++;
-        }
-        txt(g, F_S07, 280, 280, "LEFT/RIGHT pick  SPACE use  X back", rgb(140, 148, 180), 0, 0, 0);
-        break;
-      }
+    } else if (G.phase == PH_ENEMY) {
+      sel = -1;
     }
-  } else if (G.phase == PH_ENEMY) {
-    txt(g, F_S08, 282, 212, "THE COLUMN ACTS", rgb(230, 140, 110), 0, 0, 0);
-    txt(g, F_S07, 282, 230, "hold, Earl. hold.", rgb(150, 156, 186), 0, 0, 0);
-  } else {
-    txt(g, F_S08, 282, 212, "...", rgb(200, 200, 214), 0, 0, 0);
+    for (int i = 0; i < n; i++) {
+      const int cx = 300 + (i % 3) * 58, cy = 282 + (i / 3) * 12;
+      const bool od = (i == 4);
+      if (i == sel) {
+        g.fillRect(cx - 2, cy - 2, strw(F_S07, CMDS[i]) + 4, 10, rgb(96, 74, 32, 235));
+        g.drawRect(cx - 2, cy - 2, strw(F_S07, CMDS[i]) + 4, 10, rgb(255, 226, 130));
+      }
+      txt(g, F_S07, cx, cy, CMDS[i], od ? (G.overdrive >= 100 ? rgb(255, 220, 110) : rgb(140, 130, 120))
+                                       : (i == sel ? rgb(255, 242, 190) : rgb(236, 230, 216)),
+          0, 0, 0);
+    }
+    if (G.phase == PH_ENEMY) txt(g, F_S07, 300, 288, "THE COLUMN ACTS", rgb(230, 150, 120), 0, 0, 0);
+  }
+
+  // ---- submenu hint window floating above the bar, right side
+  const int hx = 314, hy = 222, hw = 162, hh = 46;
+  if (G.phase == PH_BATTLE && G.bsub == BS_SKILL) {
+    win(g, hx, hy, hw, hh);
+    for (int i = 0; i < 2; i++) {
+      const int sk = skillAt(G.actor, i);
+      std::snprintf(buf, sizeof(buf), "%s  %d", skillName(sk), skillSp(sk));
+      const bool ok = G.party[G.actor].mp >= skillSp(sk);
+      txt(g, F_S07, hx + 14, hy + 5 + i * 10, buf, ok ? (G.cursor == i ? rgb(255, 242, 190) : rgb(236, 230, 216)) : rgb(120, 116, 134),
+          ok ? (G.cursor == i ? rgb(108, 82, 34) : 0) : 0, 0, 0);
+      if (G.cursor == i) txt(g, F_S07, hx + 5, hy + 5 + i * 10, ">", rgb(255, 226, 130), 0, 0, 0);
+    }
+    txt(g, F_S05, hx + 5, hy + 27, skillDesc(skillAt(G.actor, G.cursor)), rgb(180, 196, 232), 0, 0, 0);
+    txt(g, F_S05, hx + 5, hy + 37, "SPACE use   X back", rgb(150, 156, 186), 0, 0, 0);
+  } else if (G.phase == PH_BATTLE && G.bsub == BS_ITEM) {
+    win(g, hx, hy, hw, hh);
+    std::snprintf(buf, sizeof(buf), "RATIONS  x%d", G.items[0]);
+    txt(g, F_S07, hx + 14, hy + 5, buf, G.items[0] > 0 ? rgb(236, 230, 216) : rgb(120, 116, 134), 0, 0, 0);
+    std::snprintf(buf, sizeof(buf), "TONICS   x%d", G.items[1]);
+    txt(g, F_S07, hx + 14, hy + 15, buf, G.items[1] > 0 ? rgb(236, 230, 216) : rgb(120, 116, 134), 0, 0, 0);
+    txt(g, F_S07, hx + 5, hy + 5 + G.cursor * 10, ">", rgb(255, 226, 130), 0, 0, 0);
+    txt(g, F_S05, hx + 5, hy + 27, "ration +14 HP, tonic +8 SP", rgb(180, 196, 232), 0, 0, 0);
+    txt(g, F_S05, hx + 5, hy + 37, "SPACE use   X back", rgb(150, 156, 186), 0, 0, 0);
+  } else if (G.phase == PH_BATTLE && G.bsub == BS_GROUP) {
+    win(g, hx, 246, hw, 22);
+    txt(g, F_S07, hx + 5, 250, "TARGET GROUP  < >", rgb(255, 230, 160), 0, 0, 0);
+    txt(g, F_S05, hx + 5, 259, "SPACE strike   X back", rgb(160, 166, 196), 0, 0, 0);
+  } else if (G.phase == PH_BATTLE && G.bsub == BS_ALLY) {
+    win(g, hx, 246, hw, 22);
+    txt(g, F_S07, hx + 5, 250, G.pendingSkill == SK_HANDS ? "HEAL WHOM?  < >" : "USE ON WHOM?  < >", rgb(255, 230, 160), 0, 0, 0);
+    txt(g, F_S05, hx + 5, 259, "SPACE use   X back", rgb(160, 166, 196), 0, 0, 0);
   }
 }
 
