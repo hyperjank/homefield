@@ -60,7 +60,7 @@ static const float PARTY_POS[R_COUNT][2] = {{-3.3f, -1.3f}, {-4.5f, -2.4f}, {-3.
 static const float ANCHOR[3][2] = {{0.9f, -1.5f}, {2.5f, -2.7f}, {-0.3f, -4.2f}};
 static const float SLOT_OFF[6][2] = {{-0.62f, 0.05f}, {0.32f, 0.50f}, {0.0f, -0.38f}, {0.74f, -0.02f}, {-0.34f, -0.50f}, {0.55f, 0.62f}};
 
-float partyPX(int m) { return PARTY_POS[m][0] + (G.party[m].actT < 0.6f ? 0.55f * std::sin(G.party[m].actT / 0.6f * PI) : 0.0f); }
+float partyPX(int m) { return PARTY_POS[m][0]; }
 float partyPZ(int m) { return PARTY_POS[m][1]; }
 
 float enX(int e) {
@@ -325,7 +325,13 @@ static void dealStanceHit(int actor) {
   };
   const int fx = firstAlive();
   const bool melee = (actor == R_EARL || actor == R_JOSIAH);
-  if (fx >= 0) addFx(enX(fx), enZ(fx), 0, melee ? 0 : 4, 1.0f);
+  if (fx >= 0) {
+    if (!melee) addFx(enX(fx), enZ(fx), 0, 4, w.stance == S_LUNGE ? 1.3f : 1.0f);
+    else if (w.stance == S_CLEAVE) addFx(enX(fx), enZ(fx), 0, 0, 1.0f);
+    else if (w.stance == S_THRUST) addFx(enX(fx), enZ(fx), 0, 5, 1.0f);
+    else if (w.stance == S_SPIN) addFx(enX(fx), enZ(fx), 0, 0, 0.8f);
+    else addFx(enX(fx), enZ(fx), 0, 2, 0.6f);
+  }
   int hits = 0;
   switch (w.stance) {
     case S_CLEAVE: {
@@ -418,6 +424,9 @@ static void dealStanceHit(int actor) {
 
 static void actionSkill(int actor, int skill, int group, int ally) {
   Member &mb = G.party[actor];
+  G.actSkill = skill;
+  G.actAlly = ally;
+  G.actStance = 0;
   mb.mp -= skillSp(skill);
   overdriveGain(5);
   switch (skill) {
@@ -493,14 +502,22 @@ static void actionSkill(int actor, int skill, int group, int ally) {
   }
 }
 
-static void actionAttack(int actor) { dealStanceHit(actor); }
+static void actionAttack(int actor) {
+  G.actStance = memberWeapon(actor).stance;
+  G.actSkill = 0;
+  dealStanceHit(actor);
+}
 static void actionGuard(int actor) {
+  G.actSkill = 0;
+  G.actStance = 0;
   G.party[actor].guard = 1;
   overdriveGain(5);
   addFtxt(partyPX(actor), 1.4f, partyPZ(actor), "GUARD", 1, false);
   logMsg("%s GUARDS.", roleName(actor));
 }
 static void actionOverdrive(int actor) {
+  G.actSkill = 0;
+  G.actStance = 0;
   G.overdrive = 0;
   G.overdriveT = 0;
   logMsg("%s: THE THOUSAND CUTS!", roleName(actor));
@@ -514,6 +531,9 @@ static void actionOverdrive(int actor) {
 }
 static void actionItem(int actor, int item, int ally) {
   Member &t = G.party[ally];
+  G.actSkill = 0;
+  G.actItem = item;
+  G.actAlly = ally;
   if (item == 0) {  // ration
     if (G.items[0] <= 0) return;
     G.items[0]--;
@@ -580,6 +600,7 @@ static void enemyAct(int ei) {
   };
   switch (e.kind) {
     case E_TROOPER: {
+      e.anim = 1;
       const int t = randomTarget();
       if (t >= 0) {
         addFx(partyPX(t), partyPZ(t), 0, 1, 0.5f);
@@ -589,6 +610,7 @@ static void enemyAct(int ei) {
       break;
     }
     case E_MARKSMAN: {
+      e.anim = 2;
       for (int k = 0; k < 2; k++) {
         const int t = randomTarget();
         if (t < 0) break;
@@ -599,6 +621,7 @@ static void enemyAct(int ei) {
       break;
     }
     case E_SHIELD: {
+      e.anim = 3;
       const int t = randomTarget();
       e.guarding = 1;
       if (t >= 0) {
@@ -609,6 +632,7 @@ static void enemyAct(int ei) {
       break;
     }
     case E_SAPPER: {
+      e.anim = 4;
       logMsg("SAPPER: MORTAR!");
       addFx(0, 0, 0, 3, 1.6f);
       G.shake = std::max(G.shake, 0.6f);
@@ -618,6 +642,7 @@ static void enemyAct(int ei) {
       break;
     }
     case E_CAPTAIN: {
+      e.anim = !e.rally ? 5 : 6;
       if (!e.rally) {
         e.rally = 1;
         for (int i = G.groups[e.group].start; i < G.groups[e.group].start + G.groups[e.group].count; i++) {
@@ -638,18 +663,21 @@ static void enemyAct(int ei) {
     case E_ASSESSOR: {
       const int step = (G.round + e.slot) % 3;
       if (!e.summonUsed && e.hp * 2 < e.maxhp) {
+        e.anim = 7;
         e.summonUsed = 1;
         e.hp = std::min(e.maxhp, e.hp + 40);
         e.guarding = 1;
         addFtxt(enX(ei), 1.9f, enZ(ei), "SIGNAL BEACON", 1, true);
         logMsg("THE ASSESSOR LIGHTS HIS BEACON. HE STEELS.");
       } else if (step == 0) {
+        e.anim = 8;
         logMsg("THE ASSESSOR: LEDGER OF DEATHS");
         for (int m = 0; m < R_COUNT; m++)
           if (G.party[m].joined && G.party[m].alive) hitParty(m, 0.70f, ei, 2);
         addFx(-3, 0, 0, 2, 1.8f);
         G.flash = std::max(G.flash, 0.5f);
       } else {
+        e.anim = 9;
         const int t = randomTarget();
         if (t >= 0) {
           addFx(partyPX(t), partyPZ(t), 0, 1, 1.1f);
@@ -809,6 +837,70 @@ static void advanceText() {
       enterStage(G.stage + 1);
     }
   }
+}
+
+
+// preview helper: set up the first battle and play one named action at once
+void devAct(const char *name) {
+  newGame(20261221ull);
+  enterStage(1);
+  G.party[R_MABEL].joined = true;
+  initMember(R_MABEL);
+  G.party[R_JOSIAH].joined = true;
+  initMember(R_JOSIAH);
+  int m = R_EARL;
+  if (!std::strcmp(name, "cover") || !std::strcmp(name, "flash") || !std::strcmp(name, "thrust_gun") ||
+      !std::strcmp(name, "cleave_gun") || !std::strcmp(name, "spin_gun") || !std::strcmp(name, "lunge_gun"))
+    m = R_MABEL;
+  else if (!std::strcmp(name, "hands") || !std::strcmp(name, "hymn")) m = R_JOSIAH;
+  G.actor = m;
+  G.phase = PH_BATTLE;
+  G.bsub = BS_CMD;
+  auto stanceOf = [&](const char *n) {
+    if (std::strstr(n, "cleave")) return S_CLEAVE;
+    if (std::strstr(n, "spin")) return S_SPIN;
+    if (std::strstr(n, "lunge")) return S_LUNGE;
+    return S_THRUST;
+  };
+  if (!std::strcmp(name, "thrust") || !std::strcmp(name, "cleave") || !std::strcmp(name, "spin") ||
+      !std::strcmp(name, "lunge") || !std::strcmp(name, "thrust_gun") || !std::strcmp(name, "cleave_gun") ||
+      !std::strcmp(name, "spin_gun") || !std::strcmp(name, "lunge_gun")) {
+    actionAttack(m);
+    G.actStance = stanceOf(name);
+    startAct(0);
+  } else if (!std::strcmp(name, "hurl")) {
+    G.targetGroup = 0;
+    actionSkill(m, SK_HURL, 0, 0);
+    startAct(1);
+  } else if (!std::strcmp(name, "cuts")) {
+    G.targetGroup = 0;
+    actionSkill(m, SK_CUTS, 0, 0);
+    startAct(1);
+  } else if (!std::strcmp(name, "cover")) {
+    actionSkill(m, SK_COVER, 0, 0);
+    startAct(1);
+  } else if (!std::strcmp(name, "flash")) {
+    G.targetGroup = 0;
+    actionSkill(m, SK_FLASH, 0, 0);
+    startAct(1);
+  } else if (!std::strcmp(name, "hands")) {
+    actionSkill(m, SK_HANDS, 0, R_EARL);
+    startAct(1);
+  } else if (!std::strcmp(name, "hymn")) {
+    actionSkill(m, SK_HYMN, 0, 0);
+    startAct(1);
+  } else if (!std::strcmp(name, "guard")) {
+    actionGuard(m);
+    startAct(3);
+  } else if (!std::strcmp(name, "item")) {
+    actionItem(m, 0, m);
+    startAct(2);
+  } else if (!std::strcmp(name, "overdrive")) {
+    G.overdrive = 100;
+    actionOverdrive(m);
+    startAct(4);
+  }
+  G.phaseT = 0;
 }
 
 void newGame(uint64_t seed) {

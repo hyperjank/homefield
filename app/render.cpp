@@ -591,6 +591,265 @@ static void fru(g3::Graphics3D &r, float cx, float y0, float cz, float hx0, floa
   m.emit(r, tex);
 }
 
+
+// ---------------------------------------------------------------------------
+// Action poses: every attack, skill, guard and item gets its own motion.
+// The figure's world transform carries dx/dy/tilt/yawAdd; the model functions
+// read gPose for the torso lean/twist and the tool pivot.
+
+struct Pose {
+  float dx = 0, dy = 0, tilt = 0, yawAdd = 0;
+  float lean = 0, twist = 0;
+  float toolPitch = 0, toolYaw = 0, toolRoll = 0, slide = 0, hide = 0;
+};
+static Pose gPose;
+
+static float sstepf(float a, float b, float x) {
+  if (x <= a) return 0.0f;
+  if (x >= b) return 1.0f;
+  const float t = (x - a) / (b - a);
+  return t * t * (3.0f - 2.0f * t);
+}
+static float wnd(float a, float b, float c, float d, float x) { return sstepf(a, b, x) * (1.0f - sstepf(c, d, x)); }
+
+static void computePartyPose(int m, Pose &p) {
+  p = Pose();
+  if (G.phase != PH_ACT || G.actActor != m) return;
+  const float k = std::min(1.0f, G.actTime / 0.62f);
+  const int stance = G.actStance;
+  const bool gun = (m == R_MABEL || m == R_JOSIAH);
+  switch (G.actKind) {
+    case 0: {  // weapon attack, by stance
+      if (stance == S_CLEAVE) {
+        if (!gun) {  // scythe-like sweep
+          const float wu = wnd(0.0f, 0.16f, 0.22f, 0.32f, k), st = wnd(0.28f, 0.40f, 0.50f, 0.78f, k);
+          p.twist = -0.95f * wu + 1.15f * st;
+          p.lean = 0.10f * wu + 0.26f * st;
+          p.toolYaw = -1.1f * wu + 1.9f * st;
+          p.toolPitch = -0.55f * wu + 0.2f * st;
+          p.toolRoll = 0.35f * st;
+          p.dx = 0.08f * wu + 0.55f * st;
+          p.dy = 0.10f * wnd(0.30f, 0.40f, 0.46f, 0.62f, k);
+        } else {  // shotgun sweep: load, blast, recover
+          const float load = wnd(0.0f, 0.14f, 0.20f, 0.28f, k), rec = wnd(0.26f, 0.32f, 0.36f, 0.66f, k);
+          p.toolPitch = -0.45f * load + 0.15f * rec;
+          p.toolYaw = -0.8f * load + 0.8f * rec;
+          p.twist = -0.7f * load + 0.45f * rec;
+          p.lean = -0.16f * rec;
+          p.dx = -0.16f * rec + 0.15f * wnd(0.30f, 0.45f, 0.50f, 0.70f, k);
+        }
+      } else if (stance == S_THRUST) {
+        if (!gun) {  // the pitchfork jab
+          const float wu = wnd(0.0f, 0.14f, 0.20f, 0.30f, k), st = wnd(0.30f, 0.40f, 0.46f, 0.76f, k);
+          p.lean = -0.18f * wu + 0.36f * st;
+          p.dx = -0.14f * wu + 0.80f * st;
+          p.toolPitch = -0.55f * wu + 1.15f * st;
+          p.slide = -0.10f * wu + 0.30f * st;
+          p.dy = 0.05f * st;
+        } else {  // quick-draw pistol / rifle snap shot
+          const float aim = wnd(0.0f, 0.16f, 0.30f, 0.36f, k), rec = wnd(0.32f, 0.36f, 0.40f, 0.68f, k);
+          p.toolPitch = -0.5f * aim - 0.35f * rec;
+          p.toolYaw = -0.25f * aim;
+          p.slide = 0.08f * aim;
+          p.lean = -0.10f * rec;
+          p.dx = -0.12f * rec;
+          p.dy = 0.04f * rec;
+        }
+      } else if (stance == S_SPIN) {
+        p.yawAdd = -6.2831853f * sstepf(0.12f, 0.56f, k);  // one full turn
+        p.dx = 0.42f * wnd(0.10f, 0.30f, 0.50f, 0.85f, k);
+        p.toolYaw = 1.3f * wnd(0.10f, 0.25f, 0.55f, 0.75f, k);
+        p.dy = 0.06f * wnd(0.25f, 0.40f, 0.45f, 0.60f, k);
+        p.lean = 0.12f;
+      } else {  // LUNGE: wind up high, then a big overhead / heavy shot
+        if (!gun) {
+          const float wu = wnd(0.0f, 0.18f, 0.26f, 0.36f, k), st = wnd(0.34f, 0.44f, 0.52f, 0.86f, k);
+          p.lean = -0.16f * wu + 0.42f * st;
+          p.dy = -0.05f * wu + 0.26f * wnd(0.36f, 0.46f, 0.54f, 0.66f, k);
+          p.dx = -0.10f * wu + 0.88f * st;
+          p.toolPitch = -1.35f * wu + 1.25f * st;
+          p.twist = -0.25f * wu + 0.30f * st;
+        } else {
+          const float st = wnd(0.10f, 0.28f, 0.32f, 0.40f, k), rec = wnd(0.30f, 0.36f, 0.40f, 0.70f, k);
+          p.dx = 0.10f * st - 0.26f * rec;
+          p.lean = -0.22f * rec;
+          p.toolPitch = -0.7f * rec;
+          p.dy = 0.12f * rec;
+        }
+      }
+      break;
+    }
+    case 1: {  // skills
+      switch (G.actSkill) {
+        case SK_CUTS: {
+          const float s1 = wnd(0.04f, 0.16f, 0.22f, 0.32f, k), s2 = wnd(0.34f, 0.46f, 0.52f, 0.72f, k);
+          p.twist = -0.9f * s1 + 1.0f * s2;
+          p.toolYaw = -1.2f * s1 + 1.8f * s2;
+          p.toolPitch = -0.4f * s1 + 0.3f * s2;
+          p.lean = 0.30f * (s1 + s2);
+          p.dx = 0.28f * (s1 + s2);
+          p.dy = 0.22f * wnd(0.18f, 0.32f, 0.38f, 0.56f, k);
+          break;
+        }
+        case SK_HURL: {  // wind up behind the shoulder, throw
+          const float wu = wnd(0.0f, 0.18f, 0.24f, 0.36f, k), th = wnd(0.38f, 0.46f, 0.50f, 0.72f, k);
+          p.lean = -0.34f * wu + 0.42f * th;
+          p.twist = -0.5f * wu + 0.6f * th;
+          p.toolPitch = -1.5f * wu + 0.6f * th;
+          p.dx = -0.22f * wu + 0.45f * th;
+          p.hide = (k > 0.42f) ? 1.0f : 0.0f;
+          break;
+        }
+        case SK_COVER: {  // four fast recoil kicks
+          float rec = 0;
+          for (int i = 0; i < 4; i++) {
+            const float a = 0.10f + 0.11f * (float)i;
+            rec = std::max(rec, wnd(a, a + 0.03f, a + 0.05f, a + 0.10f, k));
+          }
+          p.lean = -0.15f * rec;
+          p.dx = -0.14f * rec;
+          p.toolPitch = -0.6f * rec;
+          p.toolYaw = -0.3f * rec;
+          p.dy = 0.05f * rec;
+          break;
+        }
+        case SK_FLASH: {  // underhand lob
+          const float wu = wnd(0.0f, 0.20f, 0.26f, 0.36f, k), th = wnd(0.36f, 0.44f, 0.48f, 0.72f, k);
+          p.lean = 0.18f * wu + 0.28f * th;
+          p.toolPitch = 0.9f * wu - 1.2f * th;
+          p.twist = 0.4f * wu - 0.5f * th;
+          p.dx = 0.22f * th;
+          p.hide = (k > 0.38f) ? 1.0f : 0.0f;
+          break;
+        }
+        case SK_HANDS: {  // one arm raised in blessing
+          const float up = wnd(0.08f, 0.26f, 0.62f, 0.86f, k);
+          p.toolPitch = -1.9f * up;
+          p.toolYaw = -0.5f * up;
+          p.lean = -0.16f * up;
+          p.dy = 0.04f * up;
+          break;
+        }
+        case SK_HYMN: {  // both arms up, leaning back
+          const float up = wnd(0.06f, 0.24f, 0.66f, 0.90f, k);
+          p.toolPitch = -2.0f * up;
+          p.toolYaw = -0.7f * up;
+          p.lean = -0.28f * up;
+          p.dy = 0.10f * up;
+          p.slide = -0.05f * up;
+          break;
+        }
+        default: break;
+      }
+      break;
+    }
+    case 2: {  // item: lift it and sip
+      const float up = wnd(0.10f, 0.26f, 0.50f, 0.74f, k);
+      p.toolPitch = -1.5f * up;
+      p.toolYaw = -0.6f * up;
+      p.lean = -0.08f * up;
+      p.dy = 0.03f * up;
+      break;
+    }
+    case 3: {  // guard: crouch, weapon across
+      const float g0 = wnd(0.05f, 0.22f, 0.75f, 0.95f, k);
+      p.dy = -0.07f * g0;
+      p.lean = 0.14f * g0;
+      p.toolPitch = -0.95f * g0;
+      p.toolYaw = 0.55f * g0;
+      p.twist = 0.30f * g0;
+      break;
+    }
+    case 4: {  // overdrive: dash in, flurry, spring back
+      const float dash = sstepf(0.02f, 0.34f, k) - sstepf(0.56f, 0.90f, k);
+      p.dx = 1.9f * dash;
+      float sw = 0;
+      for (int i = 0; i < 4; i++) {
+        const float a = 0.10f + 0.09f * (float)i;
+        sw = std::max(sw, wnd(a, a + 0.04f, a + 0.06f, a + 0.10f, k));
+      }
+      p.twist = 0.9f * (wnd(0.10f, 0.16f, 0.20f, 0.26f, k) + wnd(0.28f, 0.34f, 0.38f, 0.44f, k) -
+                        wnd(0.19f, 0.25f, 0.29f, 0.35f, k) - wnd(0.37f, 0.43f, 0.47f, 0.53f, k));
+      p.toolYaw = p.twist * 1.6f;
+      p.toolPitch = 0.25f * sw;
+      p.lean = 0.24f * wnd(0.05f, 0.20f, 0.60f, 0.85f, k);
+      p.dy = 0.14f * wnd(0.12f, 0.30f, 0.45f, 0.62f, k);
+      break;
+    }
+    default: break;
+  }
+}
+
+// enemies animate over 0.38 s (the gap between their turns is 0.40 s)
+static void computeEnemyPose(int i, Pose &p) {
+  p = Pose();
+  const Enemy &e = G.enemies[i];
+  if (!e.alive || e.actT >= 0.38f) return;
+  const float k = e.actT / 0.38f;
+  switch (e.anim) {
+    case 1: {  // trooper bayonet step
+      const float st = wnd(0.15f, 0.30f, 0.35f, 0.85f, k);
+      p.dx = -0.42f * st;
+      p.tilt = 0.26f * st;
+      break;
+    }
+    case 2: {  // marksman: two kicks
+      const float r1 = wnd(0.10f, 0.16f, 0.20f, 0.42f, k), r2 = wnd(0.52f, 0.58f, 0.62f, 0.86f, k);
+      p.dx = 0.13f * (r1 + r2);
+      p.tilt = -0.20f * (r1 + r2);
+      break;
+    }
+    case 3: {  // shield: heft it up, slam
+      const float up = wnd(0.05f, 0.20f, 0.30f, 0.42f, k), sl = wnd(0.40f, 0.52f, 0.56f, 0.86f, k);
+      p.dx = -0.40f * sl;
+      p.tilt = -0.18f * up + 0.34f * sl;
+      p.dy = 0.08f * up;
+      break;
+    }
+    case 4: {  // sapper lobbing
+      const float wu = wnd(0.0f, 0.20f, 0.30f, 0.40f, k), th = wnd(0.42f, 0.52f, 0.56f, 0.86f, k);
+      p.tilt = -0.30f * wu + 0.30f * th;
+      p.dy = 0.10f * wnd(0.30f, 0.42f, 0.50f, 0.62f, k);
+      p.dx = -0.15f * th;
+      break;
+    }
+    case 5: {  // captain: rally, one arm high
+      const float up = wnd(0.05f, 0.22f, 0.50f, 0.82f, k);
+      p.dy = 0.12f * up;
+      p.tilt = -0.22f * up;
+      break;
+    }
+    case 6: {  // captain: saber charge
+      const float st = wnd(0.15f, 0.30f, 0.40f, 0.86f, k);
+      p.dx = -0.62f * st;
+      p.tilt = 0.34f * st;
+      p.dy = 0.05f * st;
+      break;
+    }
+    case 7: {  // assessor: lights the beacon
+      const float up = wnd(0.05f, 0.25f, 0.55f, 0.86f, k);
+      p.dy = 0.16f * up;
+      p.tilt = -0.16f * up;
+      p.yawAdd = 0.15f * std::sin(k * 9.0f) * up;
+      break;
+    }
+    case 8: {  // assessor: ledger of deaths
+      const float up = wnd(0.05f, 0.22f, 0.50f, 0.86f, k);
+      p.dy = 0.10f * up;
+      p.tilt = -0.10f * up;
+      p.yawAdd = 0.10f * std::sin(k * 14.0f) * up;
+      break;
+    }
+    case 9: {  // assessor: verdict thrust
+      const float st = wnd(0.15f, 0.32f, 0.40f, 0.86f, k);
+      p.dx = -0.50f * st;
+      p.tilt = 0.30f * st;
+      break;
+    }
+    default: break;
+  }
+}
+
 // --- the three hands ---------------------------------------------------------
 
 static void drawFarmer(g3::Graphics3D &r) {
@@ -599,6 +858,12 @@ static void drawFarmer(g3::Graphics3D &r) {
   bone(r, 0.10f, 0.86f, 0.0f, -0.02f, -0.045f, 0.70f, 0.088f, 0.060f, C_DENIM);
   fru(r, -0.125f, 0.0f, 0.02f, 0.075f, 0.115f, 0.062f, 0.07f, 0.12f, C_BOOT);
   fru(r, 0.125f, 0.0f, 0.02f, 0.075f, 0.115f, 0.062f, 0.07f, 0.12f, C_BOOT);
+  // upper body leans and twists from the hips
+  r.pushState();
+  r.translate(0.0f, 0.84f, 0.0f);
+  if (gPose.lean != 0.0f) r.rotate(gPose.lean, 1, 0, 0);
+  if (gPose.twist != 0.0f) r.rotate(gPose.twist, 0, 1, 0);
+  r.translate(0.0f, -0.84f, 0.0f);
   // hips and torso: overalls below, work shirt above
   fru(r, 0.0f, 0.80f, 0.0f, 0.165f, 0.115f, 0.175f, 0.12f, 0.16f, C_DENIM);
   fru(r, 0.0f, 0.96f, 0.0f, 0.155f, 0.11f, 0.185f, 0.115f, 0.20f, C_DENIM);
@@ -620,7 +885,16 @@ static void drawFarmer(g3::Graphics3D &r) {
   bone(r, -0.32f, 1.06f, 0.10f, -0.55f, 0.05f, 0.28f, 0.052f, 0.045f, C_SKIN);
   bone(r, 0.225f, 1.36f, 0.0f, -0.75f, -0.22f, 0.30f, 0.068f, 0.055f, C_SHIRT);
   bone(r, 0.33f, 1.16f, 0.21f, -1.25f, 0.0f, 0.26f, 0.052f, 0.045f, C_SKIN);
-  // the gun-fork: shaft, collar, four tines
+  r.popState();  // end of upper body
+  // the gun-fork swings from the right hand
+  r.pushState();
+  r.translate(0.33f, 1.16f, 0.21f);
+  r.translate(0.0f, 0.0f, gPose.slide);
+  if (gPose.toolYaw != 0.0f) r.rotate(gPose.toolYaw, 0, 1, 0);
+  if (gPose.toolPitch != 0.0f) r.rotate(gPose.toolPitch, 1, 0, 0);
+  if (gPose.toolRoll != 0.0f) r.rotate(gPose.toolRoll, 0, 0, 1);
+  r.translate(-0.33f, -1.16f, -0.21f);
+  if (gPose.hide < 0.5f) {
   r.pushState();
   r.translate(0.34f, 0.0f, 0.36f);
   r.rotate(-0.10f, 1, 0, 0);
@@ -635,6 +909,8 @@ static void drawFarmer(g3::Graphics3D &r) {
     r.popState();
   }
   r.popState();
+  }  // tool visible
+  r.popState();
 }
 
 static void drawMabel(g3::Graphics3D &r) {
@@ -647,6 +923,11 @@ static void drawMabel(g3::Graphics3D &r) {
   fru(r, 0.0f, 0.74f, 0.0f, 0.15f, 0.105f, 0.155f, 0.105f, 0.12f, C_DENIM);
   cx3(r, 0.0f, 0.86f, 0.0f, 0.165f, 0.16f, 0.045f, 8, C_LEATHER, 0);
   bx(r, 0.02f, 0.87f, 0.16f, 0.025f, 0.025f, 0.012f, C_GOLD, 0);
+  r.pushState();
+  r.translate(0.0f, 0.80f, 0.0f);
+  if (gPose.lean != 0.0f) r.rotate(gPose.lean, 1, 0, 0);
+  if (gPose.twist != 0.0f) r.rotate(gPose.twist, 0, 1, 0);
+  r.translate(0.0f, -0.80f, 0.0f);
   fru(r, 0.0f, 0.90f, 0.0f, 0.15f, 0.105f, 0.185f, 0.11f, 0.34f, C_STRAW);
   fru(r, 0.0f, 1.14f, 0.0f, 0.19f, 0.11f, 0.205f, 0.115f, 0.13f, C_STRAW);
   // neck, head, hair bun, campaign hat
@@ -660,11 +941,22 @@ static void drawMabel(g3::Graphics3D &r) {
   bone(r, -0.28f, 1.00f, 0.08f, -0.50f, 0.04f, 0.26f, 0.046f, 0.040f, C_SKIN);
   bone(r, 0.205f, 1.28f, 0.0f, -0.85f, -0.18f, 0.28f, 0.060f, 0.048f, C_STRAW);
   bone(r, 0.29f, 1.10f, 0.18f, -1.45f, 0.0f, 0.24f, 0.046f, 0.040f, C_SKIN);
+  r.popState();
+  r.pushState();
+  r.translate(0.29f, 1.08f, 0.18f);
+  r.translate(0.0f, 0.0f, gPose.slide);
+  if (gPose.toolYaw != 0.0f) r.rotate(gPose.toolYaw, 0, 1, 0);
+  if (gPose.toolPitch != 0.0f) r.rotate(gPose.toolPitch, 1, 0, 0);
+  if (gPose.toolRoll != 0.0f) r.rotate(gPose.toolRoll, 0, 0, 1);
+  r.translate(-0.29f, -1.08f, -0.18f);
+  if (gPose.hide < 0.5f) {
   r.pushState();
   r.translate(0.30f, 1.03f, 0.34f);
   bx(r, 0.0f, 0.0f, 0.0f, 0.026f, 0.04f, 0.05f, C_DARK, 0);
   bx(r, 0.0f, 0.025f, 0.11f, 0.016f, 0.016f, 0.075f, C_STEEL, 0);
   cx3(r, 0.0f, 0.03f, 0.03f, 0.022f, 0.022f, 0.06f, 6, C_STEEL, 0);
+  r.popState();
+  }  // revolver visible
   r.popState();
 }
 
@@ -675,6 +967,11 @@ static void drawJosiah(g3::Graphics3D &r) {
   fru(r, -0.115f, 0.0f, 0.02f, 0.07f, 0.11f, 0.058f, 0.065f, 0.12f, C_BOOT);
   fru(r, 0.115f, 0.0f, 0.02f, 0.07f, 0.11f, 0.058f, 0.065f, 0.12f, C_BOOT);
   fru(r, 0.0f, 0.42f, 0.0f, 0.23f, 0.15f, 0.175f, 0.115f, 0.52f, C_DARK);   // coat skirt
+  r.pushState();
+  r.translate(0.0f, 0.88f, 0.0f);
+  if (gPose.lean != 0.0f) r.rotate(gPose.lean, 1, 0, 0);
+  if (gPose.twist != 0.0f) r.rotate(gPose.twist, 0, 1, 0);
+  r.translate(0.0f, -0.88f, 0.0f);
   fru(r, 0.0f, 0.92f, 0.0f, 0.17f, 0.105f, 0.205f, 0.115f, 0.36f, C_DARK);  // coat body
   fru(r, 0.0f, 1.26f, 0.0f, 0.215f, 0.12f, 0.12f, 0.08f, 0.09f, C_DARK);
   fru(r, 0.0f, 1.33f, 0.03f, 0.055f, 0.05f, 0.05f, 0.045f, 0.06f, C_WHITE);  // collar
@@ -688,11 +985,22 @@ static void drawJosiah(g3::Graphics3D &r) {
   bone(r, -0.27f, 1.06f, 0.15f, -1.05f, 0.0f, 0.28f, 0.050f, 0.043f, C_SKIN);
   bone(r, 0.215f, 1.30f, 0.0f, -0.95f, -0.20f, 0.30f, 0.066f, 0.054f, C_DARK);
   bone(r, 0.28f, 1.14f, 0.18f, -1.45f, 0.0f, 0.26f, 0.050f, 0.043f, C_SKIN);
+  r.popState();
+  r.pushState();
+  r.translate(0.14f, 1.10f, 0.18f);
+  r.translate(0.0f, 0.0f, gPose.slide);
+  if (gPose.toolYaw != 0.0f) r.rotate(gPose.toolYaw, 0, 1, 0);
+  if (gPose.toolPitch != 0.0f) r.rotate(gPose.toolPitch, 1, 0, 0);
+  if (gPose.toolRoll != 0.0f) r.rotate(gPose.toolRoll, 0, 0, 1);
+  r.translate(-0.14f, -1.10f, -0.18f);
+  if (gPose.hide < 0.5f) {
   r.pushState();
   r.translate(-0.10f, 1.02f, 0.34f);
   r.rotate(1.15f, 1, 0, 0);
   cx3(r, 0, -0.26f, 0, 0.030f, 0.034f, 0.42f, 6, C_WOOD, 0);
   cx3(r, 0, 0.14f, 0, 0.032f, 0.026f, 0.52f, 6, C_STEEL, 0);
+  r.popState();
+  }  // shotgun visible
   r.popState();
 }
 
@@ -1213,6 +1521,7 @@ static void buildWorld() {
     g3d.translate(-1.6f + 0.4f * std::sin(t * 0.3f), 0.0f, -1.4f);
     g3d.rotate(0.5f, 0, 1, 0);
     g3d.scale(1.6f, 1.6f, 1.6f);
+    gPose = Pose();
     drawFarmer(g3d);
     g3d.popState();
   } else {
@@ -1229,6 +1538,7 @@ static void buildWorld() {
         g3d.rotate(PI * 0.5f - 0.2f, 0, 1, 0);
         g3d.rotate(-1.35f * k, 1, 0, 0);
         g3d.scale(1.65f, 1.65f, 1.65f);
+        gPose = Pose();
         drawMemberModel(g3d, m);
         g3d.popState();
         continue;
@@ -1236,10 +1546,18 @@ static void buildWorld() {
       const float bob = 0.012f * std::sin(t * 2.2f + (float)m * 1.7f);
       float s = 1.65f;
       if (mb.hitT < 0.14f) s *= 1.0f + 0.08f * (1.0f - mb.hitT / 0.14f);
+      Pose pose;
+      computePartyPose(m, pose);
+      float flinch = 0.0f;
+      if (mb.hitT < 0.24f) flinch = 1.0f - mb.hitT / 0.24f;
+      const float tilt = pose.tilt - 0.30f * flinch;
+      const float dx = pose.dx - 0.10f * flinch;
       g3d.pushState();
-      g3d.translate(px, bob, pz);
-      g3d.rotate(PI * 0.5f + 0.12f, 0, 1, 0);
+      g3d.translate(px + dx, bob + pose.dy, pz);
+      g3d.rotate(PI * 0.5f + 0.12f + pose.yawAdd, 0, 1, 0);
+      if (tilt != 0.0f) g3d.rotate(tilt, 1, 0, 0);
       g3d.scale(s, s, s);
+      gPose = pose;
       drawMemberModel(g3d, m);
       g3d.popState();
     }
@@ -1267,9 +1585,15 @@ static void buildWorld() {
         jx = std::sin(e.hitT * 110.0f) * 0.06f * k;
         jz = std::cos(e.hitT * 100.0f) * 0.05f * k;
       }
+      Pose pose;
+      computeEnemyPose(i, pose);
+      float flinch = 0.0f;
+      if (e.hitT < 0.24f) flinch = 1.0f - e.hitT / 0.24f;
+      const float tilt = pose.tilt - 0.32f * flinch;
       g3d.pushState();
-      g3d.translate(enX(i) + jx, bob, enZ(i) + jz);
-      g3d.rotate(-PI * 0.5f + e.yawOff, 0, 1, 0);
+      g3d.translate(enX(i) + jx + pose.dx + 0.10f * flinch, bob + pose.dy, enZ(i) + jz);
+      g3d.rotate(-PI * 0.5f + e.yawOff + pose.yawAdd, 0, 1, 0);
+      if (tilt != 0.0f) g3d.rotate(tilt, 1, 0, 0);
       g3d.scale(s, s, s);
       drawEnemyModel(g3d, e.kind);
       g3d.popState();
@@ -1427,15 +1751,239 @@ static void drawSlashFx(g2::Graphics2D &g) {
         }
       }
       g.setBlend(g2::BlendMode::ALPHA, 255);
-    } else if (s.kind == 3) {  // mortar burst
+    } else if (s.kind == 3) {  // mortar / flashbang burst: ring of rays and a hot core
       const float r = 8.0f + 18.0f * s.size + 26.0f * k;
+      g.setBlend(g2::BlendMode::ADD, a);
+      for (int q = 0; q < 14; q++) {
+        const float an = (float)q * (PI / 7.0f) + 0.17f;
+        const float r0 = r * (0.35f + 0.25f * std::sin((float)q * 2.3f + 1.0f));
+        g.drawLine((int)(sx + std::cos(an) * r0), (int)(sy + std::sin(an) * r0 * 0.62f), (int)(sx + std::cos(an) * r),
+                   (int)(sy + std::sin(an) * r * 0.62f), rgb(255, 196, 110));
+      }
       g.setBlend(g2::BlendMode::ALPHA, 255);
-      g.fillCircle((int)sx, (int)sy, (int)r, rgb(255, 170, 80, 140));
-      g.fillCircle((int)sx, (int)sy, (int)(r * 0.55f), rgb(255, 236, 170, 190));
+      g.fillCircle((int)sx, (int)sy, (int)(r * 0.34f), rgb(255, 224, 150, 150));
+      g.fillCircle((int)sx, (int)sy, (int)(r * 0.16f), rgb(255, 248, 226, 220));
     } else if (s.kind == 4) {  // tracer
       const float len = 8.0f + 6.0f * s.size;
       g.setBlend(g2::BlendMode::ADD, a);
       g.drawLine((int)(sx - len), (int)sy, (int)(sx + len), (int)sy, rgb(255, 240, 160));
+      g.setBlend(g2::BlendMode::ALPHA, 255);
+    } else if (s.kind == 5) {  // stab streak: a pointed lance of light
+      const float reach = 10.0f + 8.0f * s.size + 20.0f * k;
+      g.setBlend(g2::BlendMode::ADD, a);
+      g.drawLine((int)(sx - reach), (int)sy, (int)(sx + reach), (int)sy, rgb(255, 246, 214));
+      g.drawLine((int)(sx - reach * 0.55f), (int)(sy - 3), (int)(sx + reach * 0.8f), (int)(sy - 1), rgb(255, 232, 180));
+      g.drawLine((int)(sx - reach * 0.55f), (int)(sy + 3), (int)(sx + reach * 0.8f), (int)(sy + 1), rgb(255, 232, 180));
+      g.drawLine((int)(sx + reach), (int)sy, (int)(sx + reach - 6), (int)(sy - 4), rgb(255, 250, 230));
+      g.drawLine((int)(sx + reach), (int)sy, (int)(sx + reach - 6), (int)(sy + 4), rgb(255, 250, 230));
+      g.setBlend(g2::BlendMode::ALPHA, 255);
+    }
+  }
+}
+
+
+static void drawMuzzle(g2::Graphics2D &g, float sx, float sy, float k) {
+  const int a = (int)(235.0f * (1.0f - k));
+  if (a <= 4) return;
+  g.setBlend(g2::BlendMode::ADD, a);
+  const float r = 6.0f + 8.0f * k;
+  g.drawLine((int)(sx - r), (int)sy, (int)(sx + r), (int)sy, rgb(255, 240, 190));
+  g.drawLine((int)sx, (int)(sy - r * 0.8f), (int)sx, (int)(sy + r * 0.8f), rgb(255, 240, 190));
+  g.drawLine((int)(sx - r * 0.6f), (int)(sy - r * 0.6f), (int)(sx + r * 0.6f), (int)(sy + r * 0.6f), rgb(255, 220, 150));
+  g.drawLine((int)(sx - r * 0.6f), (int)(sy + r * 0.6f), (int)(sx + r * 0.6f), (int)(sy - r * 0.6f), rgb(255, 220, 150));
+  g.setBlend(g2::BlendMode::ALPHA, 255);
+}
+
+// 2D action flourishes tied to the acting figure's pose (projectiles, light, arcs)
+static void drawActFx(g2::Graphics2D &g) {
+  if (G.phase != PH_ACT) return;
+  const int m = G.actActor;
+  if (m < 0 || m >= R_COUNT || !G.party[m].joined) return;
+  const float k = std::min(1.0f, G.actTime / 0.62f);
+  const float ax = partyPX(m), az = partyPZ(m);
+  float hx = 0, hy = 0;
+  const bool hok = project(ax + 0.34f, 1.52f, az, hx, hy);
+  int ti = -1;
+  {
+    const int g0 = (G.targetGroup >= 0 && G.targetGroup < G.nGroups && G.groups[G.targetGroup].count) ? G.targetGroup : 0;
+    for (int i = G.groups[g0].start; i < G.groups[g0].start + G.groups[g0].count && ti < 0; i++)
+      if (G.enemies[i].alive) ti = i;
+    for (int i = 0; i < G.nEnemies && ti < 0; i++)
+      if (G.enemies[i].alive) ti = i;
+  }
+  const bool gun = (m == R_MABEL || m == R_JOSIAH);
+  // --- gun play: muzzle flashes at the beat of each shot
+  if (G.actKind == 0 && gun && hok) {
+    const int st = G.actStance;
+    if (st == S_THRUST) {
+      const float t = (k - 0.33f) / 0.12f;
+      if (t >= 0.0f && t <= 1.0f) drawMuzzle(g, hx, hy, t);
+    } else if (st == S_CLEAVE) {
+      const float t = (k - 0.27f) / 0.16f;
+      if (t >= 0.0f && t <= 1.0f) drawMuzzle(g, hx, hy, t);
+    } else if (st == S_LUNGE) {
+      const float t = (k - 0.30f) / 0.18f;
+      if (t >= 0.0f && t <= 1.0f) drawMuzzle(g, hx, hy, t);
+    } else if (st == S_SPIN) {
+      for (int q = 0; q < 2; q++) {
+        const float t = (k - 0.22f - 0.16f * (float)q) / 0.14f;
+        if (t >= 0.0f && t <= 1.0f) drawMuzzle(g, hx, hy, t);
+      }
+    }
+  }
+  if (G.actKind == 1 && G.actSkill == SK_COVER && hok) {
+    for (int q = 0; q < 4; q++) {
+      const float t = (k - (0.10f + 0.11f * (float)q)) / 0.10f;
+      if (t >= 0.0f && t <= 1.0f) drawMuzzle(g, hx, hy, t);
+    }
+  }
+  // --- HURL: the thrown fork on its arc
+  if (G.actKind == 1 && G.actSkill == SK_HURL && ti >= 0) {
+    const float t = (k - 0.36f) / 0.26f;
+    if (t >= 0.0f && t <= 1.0f) {
+      const float x = (ax + 0.45f) + (enX(ti) - (ax + 0.45f)) * t;
+      const float z = az + (enZ(ti) - az) * t;
+      const float y = 1.55f + (1.15f - 1.55f) * t + std::sin(PI * t) * 1.55f;
+      float px, py;
+      if (project(x, y, z, px, py)) {
+        const float ang = t * 15.0f;
+        const float cs = std::cos(ang), sn = std::sin(ang);
+        g.setBlend(g2::BlendMode::ALPHA, 255);
+        auto L = [&](float x0, float y0, float x1, float y1, g2::Color c) {
+          g.drawLine((int)(px + x0), (int)(py + y0), (int)(px + x1), (int)(py + y1), c);
+          g.drawLine((int)(px + x0) + 1, (int)(py + y0), (int)(px + x1) + 1, (int)(py + y1), c);
+        };
+        const g2::Color stl = rgb(226, 230, 240), dk = rgb(30, 26, 40);
+        L(-13 * cs + 1, -13 * sn + 1, 15 * cs + 1, 15 * sn + 1, dk);
+        L(-13 * cs, -13 * sn, 15 * cs, 15 * sn, stl);
+        for (int q = -1; q <= 1; q++) {
+          const float bx2 = 15 * cs, by2 = 15 * sn;
+          const float ox = -sn * 4.0f * (float)q, oy = cs * 4.0f * (float)q;
+          L(bx2, by2, bx2 + ox + 6 * cs, by2 + oy + 6 * sn, q == 0 ? stl : rgb(200, 206, 220));
+        }
+      }
+    }
+  }
+  // --- FLASH: lobbed canister
+  if (G.actKind == 1 && G.actSkill == SK_FLASH && ti >= 0) {
+    const float t = (k - 0.34f) / 0.18f;
+    if (t >= 0.0f && t <= 1.0f) {
+      const float x = (ax + 0.3f) + (enX(ti) - (ax + 0.3f)) * t;
+      const float z = az + (enZ(ti) - az) * t;
+      const float y = 1.45f + (1.2f - 1.45f) * t + std::sin(PI * t) * 1.1f;
+      float px, py;
+      if (project(x, y, z, px, py)) {
+        g.setBlend(g2::BlendMode::ALPHA, 255);
+        g.fillCircle((int)px, (int)py, 4, rgb(220, 224, 232));
+        g.fillCircle((int)px, (int)py, 2, rgb(255, 230, 130));
+        g.drawRect((int)px - 3, (int)py - 3, 7, 7, rgb(36, 30, 48));
+      }
+    }
+  }
+  // --- HANDS: a rise of green light on the healed ally
+  if (G.actKind == 1 && G.actSkill == SK_HANDS) {
+    const int a2 = (G.actAlly >= 0 && G.actAlly < R_COUNT && G.party[G.actAlly].joined) ? G.actAlly : m;
+    float gx, gy;
+    if (project(partyPX(a2), 0.05f, partyPZ(a2), gx, gy)) {
+      const float a = std::max(0.0f, 1.0f - k * 0.7f);
+      g.setBlend(g2::BlendMode::ADD, 210);
+      for (int q = 0; q < 5; q++) {
+        const float ph = (k * 1.6f + 0.2f * (float)q);
+        const float hgt = 46.0f + 12.0f * std::sin(ph * 6.0f);
+        g.fillRect((int)gx - 12 + q * 6, (int)(gy - hgt), 2, (int)hgt, rgb(120, 220, 150));
+      }
+      g.fillEllipse((int)gx - 26, (int)gy - 10, 52, 16, rgb(90, 200, 130));
+      g.setBlend(g2::BlendMode::ALPHA, 255);
+      for (int q = 0; q < 5; q++) {
+        const float ph = k * 1.4f + 0.23f * (float)q;
+        const int yy = (int)(gy - 18 - 30.0f * ph);
+        const int xx = (int)gx + (q - 2) * 9 + (int)(4.0f * std::sin(ph * 8.0f));
+        const int al = (int)(235.0f * a);
+        g.drawLine(xx - 2, yy, xx + 2, yy, rgb(190, 255, 200, al));
+        g.drawLine(xx, yy - 2, xx, yy + 2, rgb(190, 255, 200, al));
+      }
+    }
+  }
+  if (G.actKind == 2) {
+    const int a2 = (G.actAlly >= 0 && G.actAlly < R_COUNT && G.party[G.actAlly].joined) ? G.actAlly : m;
+    float gx, gy;
+    if (project(partyPX(a2), 0.9f, partyPZ(a2), gx, gy)) {
+      g.setBlend(g2::BlendMode::ALPHA, 255);
+      for (int q = 0; q < 4; q++) {
+        const float ph = k * 1.3f + 0.25f * (float)q;
+        const int yy = (int)(gy - 6 - 26.0f * ph);
+        const int xx = (int)gx + (int)((float)(q - 1.5f) * 7.0f) + (int)(3.0f * std::sin(ph * 9.0f));
+        const int al = (int)(240.0f * std::max(0.0f, 1.0f - ph * 0.8f));
+        g.drawLine(xx - 2, yy, xx + 2, yy, rgb(190, 255, 200, al));
+        g.drawLine(xx, yy - 2, xx, yy + 2, rgb(190, 255, 200, al));
+      }
+    }
+  }
+  // --- HYMN: light falling on every foe
+  if (G.actKind == 1 && G.actSkill == SK_HYMN) {
+    const int a = (int)(150.0f * std::max(0.0f, 1.0f - k * 0.7f));
+    if (a > 4) {
+      g.setBlend(g2::BlendMode::ADD, 230);
+      for (int i = 0; i < G.nEnemies; i++) {
+        if (!G.enemies[i].alive) continue;
+        float ex, ey;
+        if (!project(enX(i), 0.05f, enZ(i), ex, ey)) continue;
+        g.fillRect((int)ex - 3, 0, 2, (int)ey, rgb(a, a * 7 / 10, a / 2));
+        g.fillRect((int)ex + 3, 0, 2, (int)ey, rgb(a, a * 7 / 10, a / 2));
+        g.fillEllipse((int)ex - 16, (int)ey - 6, 32, 10, rgb(a, a * 7 / 10, a / 2));
+      }
+      g.setBlend(g2::BlendMode::ALPHA, 255);
+    }
+  }
+  // --- CUTS: crossing slashes on the target group
+  if (G.actKind == 1 && G.actSkill == SK_CUTS && k > 0.08f) {
+    const int a = (int)(235.0f * (1.0f - sstepf(0.55f, 1.0f, k)));
+    if (a > 4) {
+      g.setBlend(g2::BlendMode::ADD, a);
+      const int g0 = (G.targetGroup >= 0 && G.targetGroup < G.nGroups) ? G.targetGroup : 0;
+      for (int i = G.groups[g0].start; i < G.groups[g0].start + G.groups[g0].count; i++) {
+        if (!G.enemies[i].alive) continue;
+        float ex, ey;
+        if (!project(enX(i), 1.25f, enZ(i), ex, ey)) continue;
+        const float r = 14.0f + 12.0f * sstepf(0.08f, 0.4f, k);
+        g.drawLine((int)(ex - r), (int)(ey - r * 0.6f), (int)(ex + r), (int)(ey + r * 0.6f), rgb(255, 240, 190));
+        g.drawLine((int)(ex - r), (int)(ey + r * 0.6f), (int)(ex + r), (int)(ey - r * 0.6f), rgb(255, 240, 190));
+        g.drawLine((int)(ex - r) + 2, (int)(ey - r * 0.6f), (int)(ex + r) + 2, (int)(ey + r * 0.6f), rgb(255, 214, 140));
+      }
+      g.setBlend(g2::BlendMode::ALPHA, 255);
+    }
+  }
+  // --- GUARD: a pale arc held up in front
+  if (G.actKind == 3) {
+    const float a = sstepf(0.08f, 0.25f, k) * (1.0f - sstepf(0.75f, 1.0f, k));
+    if (a > 0.05f) {
+      float gx, gy;
+      if (project(ax + 0.25f, 1.15f, az, gx, gy)) {
+        g.setBlend(g2::BlendMode::ADD, (int)(150.0f * a));
+        const float r = 34.0f;
+        for (int pass = 0; pass < 2; pass++) {
+          const float rr = r + 4.0f * (float)pass;
+          for (int s2 = 0; s2 < 10; s2++) {
+            const float a0 = -0.9f + 0.18f * (float)s2, a1 = a0 + 0.18f;
+            g.drawLine((int)(gx + std::cos(a0) * rr), (int)(gy + std::sin(a0) * rr * 1.1f), (int)(gx + std::cos(a1) * rr),
+                       (int)(gy + std::sin(a1) * rr * 1.1f), rgb(150, 210, 255));
+          }
+        }
+        g.setBlend(g2::BlendMode::ALPHA, 255);
+      }
+    }
+  }
+  // --- OVERDRIVE: speed streaks along the dash
+  if (G.actKind == 4) {
+    const float w = wnd(0.04f, 0.16f, 0.34f, 0.55f, k);
+    if (w > 0.02f) {
+      g.setBlend(g2::BlendMode::ADD, (int)(200.0f * w));
+      for (int q = 0; q < 10; q++) {
+        const float yy = 118.0f + 10.0f * (float)q + 6.0f * std::sin(k * 30.0f + (float)q);
+        const float ln = 40.0f + 30.0f * hashF(q, 3, 7);
+        const float xx = 120.0f + 240.0f * hashF(q, 5, 9) - 60.0f * k;
+        g.drawLine((int)xx, (int)yy, (int)(xx + ln), (int)yy, rgb(255, 226, 160));
+      }
       g.setBlend(g2::BlendMode::ALPHA, 255);
     }
   }
@@ -1678,7 +2226,7 @@ static void drawBattleHud(g2::Graphics2D &g) {
     } else if (G.phase == PH_ENEMY) {
       sel = -1;
     }
-    for (int i = 0; i < n; i++) {
+    for (int i = 0; i < n && G.phase != PH_ENEMY; i++) {
       const int cx = 300 + (i % 3) * 58, cy = 282 + (i / 3) * 12;
       const bool od = (i == 4);
       if (i == sel) {
@@ -1689,7 +2237,7 @@ static void drawBattleHud(g2::Graphics2D &g) {
                                        : (i == sel ? rgb(255, 242, 190) : rgb(236, 230, 216)),
           0, 0, 0);
     }
-    if (G.phase == PH_ENEMY) txt(g, F_S07, 300, 288, "THE COLUMN ACTS", rgb(230, 150, 120), 0, 0, 0);
+    if (G.phase == PH_ENEMY) txt(g, F_S07, 300, 286, "THE COLUMN ACTS", rgb(240, 160, 130), 0, 0, 0);
   }
 
   // ---- submenu hint window floating above the bar, right side
@@ -1944,6 +2492,7 @@ void renderFrame(g2::Graphics2D &g, int bandY) {
   drawShadows(g);
   if (G.phase != PH_TITLE && G.phase != PH_CAMP && G.phase != PH_SHOP && G.phase != PH_EQUIP && G.phase != PH_TEXT) {
     drawSlashFx(g);
+    drawActFx(g);
     drawFloatTexts(g);
   }
 

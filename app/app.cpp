@@ -37,6 +37,8 @@ void command(const char *line) {
     G.god = true;
   } else if (!std::strcmp(line, "trace")) {
     G.trace = true;
+  } else if (!std::strncmp(line, "act ", 4)) {
+    devAct(line + 4);
   } else if (!std::strncmp(line, "pose ", 5)) {
     newGame(20261221ull);
     enterStage(1);

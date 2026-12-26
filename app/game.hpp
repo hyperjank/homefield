@@ -125,6 +125,7 @@ struct Enemy {
   float hitT = 9.0f, deadT = 9.0f, actT = 9.0f;
   float yawOff = 0.0f, scale = 1.0f;
   int boss = 0, rally = 0, summonUsed = 0;
+  uint8_t anim = 0;  // which action is playing during actT (see enemyAct)
 };
 int enemyExpValue(int kind);
 
@@ -226,6 +227,7 @@ struct Game {
   float actTime = 0;
   int actActor = 0;
   int actKind = 0;
+  int actSkill = 0, actStance = 0, actAlly = -1, actItem = -1;
   int enemyG = 0, enemyI = 0;
   float enemyTimer = 0;
   float overdriveT = 9.0f;
@@ -268,6 +270,7 @@ extern Game checkpoint;
 // --- logic (logic.cpp) ---------------------------------------------------------
 
 void newGame(uint64_t seed);
+void devAct(const char *name);  // preview helper: play one animation immediately
 void updateGame(float dt);
 void enterStage(int index);
 void setupBattle(int stageIndex);

@@ -38,6 +38,16 @@ A scripted three-chapter campaign across the county — not a roguelike run.
 - **Keepsake relics** stack passively (lifesteal, thorns, first-strike, crit, gold, SP regen...).
 - **The peddler's wagon** between chapters: REST / SHOP / EQUIP / TRAVEL, also the save
   checkpoint. GAME OVER returns to the last checkpoint. An ending screen counts the party.
+- **Animated moves.** Every action has its own motion and effects, not one generic hop:
+  melee stances wind up and swing a fork/scythe (cleave sweeps across, thrust levels and
+  lunges with a streak of light, spin turns the whole body, lunge leaps into an overhead chop);
+  gun stances snap and kick with muzzle flashes; skills throw (the fork flies on an arc),
+  lob (flashbang canister), fan-fire (four recoil kicks with flashes), slash twice across the
+  group, raise arms for healing light or hymn rays; guard crouches behind a pale arc; items
+  lift and sparkle; the overdrive dashes in, flurries with speed streaks and springs back.
+  Each enemy has its own tell too — trooper bayonet step, marksman double kick, shield
+  heave-and-slam, sapper lob, captain's rally and saber charge, the Assessor's beacon,
+  ledger and verdict — and everyone flinches when hit.
 - **Party grows**: Earl alone; Mabel joins at the crossroads; Josiah at the feed mill.
   Levels, EXP, gold, rations and tonics.
 - **Bosses**: Sergeant Hodge (fairground), the mill foreman, and the Assessor at the county fair.
@@ -85,8 +95,11 @@ cmake -S host -B build_host && cmake --build build_host -j
 `make -C web serve` serves it at `:8000`; `make -C web check` runs a few frames under Node.
 The built page is checked in under `web/site/` for GitHub Pages.
 
-Dev commands via `-x`: `auto` (bot), `mash` (mindless button-masher bot), `pose skill|item|group|ally`
-(opens a battle with that submenu showing), `trace`, `god`, `seed N`, `chapter 2`, `chapter 3`.
+Dev commands via `-x`: `auto` (bot), `mash` (mindless button-masher bot),
+`act thrust|cleave|spin|lunge|hurl|cuts|cover|flash|hands|hymn|guard|item|overdrive|`
+`thrust_gun|cleave_gun|lunge_gun|spin_gun` (plays one move at time 0, for frame strips),
+`pose skill|item|group|ally` (opens a battle with that submenu showing), `trace`, `god`,
+`seed N`, `chapter 2`, `chapter 3`.
 Note: the preview's `-t T` shows the frame at game time ~`T-1.0` (the host warms up from 1 s).
 
 ## Source map
